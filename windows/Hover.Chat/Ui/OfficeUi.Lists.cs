@@ -402,7 +402,7 @@ public sealed partial class OfficeUi
         pen.Text(sub, x + 14, ty + th, sf, tw);
         var close = new Rect4(x + pw - 10 - xs, y + 12 + (content - xs) / 2, xs, xs);
         if (Over(close)) pen.Box(close, 8, Rgba.Of(0xffffff, 0.08));
-        pen.Icon(DeskIcons.Close, close.X + (xs - 14) / 2, close.Y + (xs - 14) / 2, 14, Pen.Dim);
+        pen.Icon(DeskIcons.Close, close.X + (xs - 14) / 2, close.Y + (xs - 14) / 2, 14, Pen.Dim, hot: Over(close));
         Add(close, "panelClose");
         var ly = y + 12 + content + 11;
         pen.Box(x, ly, pw, 1, 0, Rgba.Of(0xffffff, 0.06));
@@ -413,7 +413,7 @@ public sealed partial class OfficeUi
             var foc = focus == Focus.Desk && deskField?.Key == "histFind";
             pen.Box(bx, by, bw, 34, 10, Rgba.Of(0x1b181e));
             pen.Border(bx, by, bw, 34, 10, 1, foc ? Rgba.Of(0xffffff, 0.22) : Rgba.Of(0xffffff, 0.07));
-            pen.Icon(DeskIcons.Search, bx + 10, by + 10, 14, Pen.Faint);
+            pen.Icon(DeskIcons.Search, bx + 10, by + 10, 14, Pen.Faint, hot: foc || Over(new Rect4(bx, by, bw, 34)));
             var fl = Pen.F(12.5, 400, Pen.Ink);
             PaintField("histFind", false, new Rect4(bx + 32, by + (34 - pen.LineHeight(fl)) / 2, bw - 42, pen.LineHeight(fl)), fl, "Find a session");
             ly = by + 34;
@@ -583,7 +583,7 @@ public sealed partial class OfficeUi
             if (hov)
             {
                 pen.Box(del, 8, dh ? Rgba.Of(0xff453a, 0.14) : Rgba.Clear);
-                pen.Icon(DeskIcons.Trash, del.X + 6, del.Y + 5, 14, dh ? Bad : Pen.Dim);
+                pen.Icon(DeskIcons.Trash, del.X + 6, del.Y + 5, 14, dh ? Bad : Pen.Dim, hot: dh);
             }
             Add(del, "panelDelete", idx);
         }

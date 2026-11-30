@@ -29,6 +29,8 @@ sealed class DimCanvas : ICanvas
     public void PopClip() => Inner.PopClip();
     public void PushMove(float dx, float dy) => Inner.PushMove(dx, dy);
     public void PopMove() => Inner.PopMove();
+    public void PushTransform(System.Numerics.Matrix3x2 m) => Inner.PushTransform(m);
+    public void PopTransform() => Inner.PopTransform();
     public void Fill(Rect4 r, float[] radius, Rgba c) => Inner.Fill(r, radius, D(c));
     public void Stroke(Rect4 r, float[] radius, float width, Rgba c) => Inner.Stroke(r, radius, width, D(c));
     public void Line(IReadOnlyList<(float X, float Y)> points, float width, Rgba c) => Inner.Line(points, width, D(c));

@@ -1,3 +1,5 @@
+using Hover.Notch;
+
 namespace Hover.Chat;
 
 /// <summary>
@@ -14,6 +16,15 @@ public sealed class ThreadPainter
     /// <summary>The painter's clock in seconds, for the live step's shimmer (a 2 s loop).</summary>
     public double Time { get; set; }
 
+    /// <summary>The hover motions of the thread's icons (its Copy, Retry and Restore buttons, the folds' chevrons), or null for none.</summary>
+    public IconMotions? Motions { get; set; }
+
+    /// <summary>The pointer in the view's coordinates (as <see cref="Paint"/> draws), or null when it is not over the thread.</summary>
+    public (float X, float Y)? Pointer { get; set; }
+
+    /// <summary>Keeps this thread's icons apart from others drawn with the same <see cref="Motions"/>.</summary>
+    public int Layer { get; set; } = 1;
+
     /// <summary>
     /// Draws the thread from <paramref name="scroll"/> (thread pixels) into a view of the given size.
     /// The canvas's origin is the view's top left.
@@ -28,7 +39,8 @@ public sealed class ThreadPainter
             if (s.Y + s.H + 10 < view0 || s.Y - 10 > view1) continue;
             var dy = s.Y - scroll;
             cv.PushMove(ox, dy);
-            foreach (var sh in s.Frag.Shapes) Shape(cv, sh);
+            (float X, float Y)? local = Pointer is { } pt ? (pt.X - ox, pt.Y + scroll - s.Y) : null;
+            foreach (var sh in s.Frag.Shapes) Shape(cv, sh, s.Frag, local, s.Y);
             // What scrolls sideways with a box, cut to it (only square fills do).
             for (var k = 0; k < s.Frag.Scrollers.Count; k++)
             {
@@ -120,7 +132,17 @@ public sealed class ThreadPainter
         return runs;
     }
 
-    static void Shape(ICanvas cv, Shape sh)
+    /// <summary>The icon is on a button the pointer is over: a place that answers a click holds both.</summary>
+    static bool Hot(Frag f, Shape sh, (float X, float Y)? at)
+    {
+        if (at is not { } p) return false;
+        float cx = sh.X + sh.W / 2, cy = sh.Y + sh.H / 2;
+        foreach (var h in f.Hits)
+            if (h.R.Contains(p.X, p.Y) && h.R.Contains(cx, cy)) return true;
+        return false;
+    }
+
+    void Shape(ICanvas cv, Shape sh, Frag f, (float X, float Y)? at, float sectionY)
     {
         switch (sh.Kind)
         {
@@ -142,7 +164,16 @@ public sealed class ThreadPainter
                 cv.Image(sh.Src, new Rect4(sh.X, sh.Y, sh.W, sh.H), sh.Radius[0], sh.Cover);
                 break;
             case ShapeKind.Svg:
-                cv.Svg(sh.Src, new Rect4(sh.X, sh.Y, sh.W, sh.H));
+                var box = new Rect4(sh.X, sh.Y, sh.W, sh.H);
+                // Where the icon is in the thread (not the view) tells it apart, so scrolling does not start it again.
+                var pose = sh.Motion != Motion.None && Motions is { } m ? m.Pose(sh.Motion, sh.X, sectionY + sh.Y, Hot(f, sh, at), Layer) : IconPose.Rest;
+                if (pose.IsRest) cv.Svg(sh.Src, box);
+                else
+                {
+                    cv.PushTransform(pose.Matrix(sh.X, sh.Y, sh.W, sh.H));
+                    cv.Svg(sh.Src, box);
+                    cv.PopTransform();
+                }
                 break;
         }
     }

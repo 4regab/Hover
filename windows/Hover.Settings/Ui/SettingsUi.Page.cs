@@ -35,7 +35,7 @@ public sealed partial class SettingsUi
                 else
                 {
                     var (icon, tint) = s.Glyph();
-                    DrawTile(ix + 8, iy + 5, icon, tint);
+                    DrawTile(ix + 8, iy + 5, icon, tint, Lit(TK.Section, "", i));
                 }
                 pen.TextIn(s.Title(), new Rect4(ix + 8 + 24 + 10, iy + 5, iw - 8 - 24 - 10, 24), F(13, 400, picked ? White : Ink), left: true);
                 Add(new Rect4(ix, iy, iw, 34), TK.Section, "", i, "", picked);
@@ -382,7 +382,7 @@ public sealed partial class SettingsUi
                         DrawPill(bx, y + (ch - bh) / 2, 0, spec, TK.Button, b.Id);
                         bx += bw + 6;
                     }
-                    if (c.Open != "") Icon("chevron-right", bx + 2, y + (ch - 12) / 2, 12, Dim);
+                    if (c.Open != "") Icon("chevron-right", bx + 2, y + (ch - 12) / 2, 12, Dim, hot: Lit(TK.Open, c.Open));
                     break;
                 }
             case ControlKind.Hold:
@@ -401,7 +401,7 @@ public sealed partial class SettingsUi
             Box(x, y, bw, bh, bh / 2, C(P.Fill));
             if (held || Hot(TK.Hold, c.Id)) Box(x, y, bw, bh, bh / 2, A(Ink, held ? 0.16f : 0.08f));
             Box(x + 4, y + 4, 20, 20, 10, Rgba.Of(0xff375f));
-            Icon("mic", x + 8, y + 8, 12, White);
+            Icon("mic", x + 8, y + 8, 12, White, hot: enabled && Lit(TK.Hold, c.Id));
             pen.TextIn(c.Text, new Rect4(x + 4 + 20 + 7, y, bw - 4 - 20 - 7, bh), F(12.5f, 500), left: true);
         });
         if (enabled) Add(new Rect4(x, y, bw, bh), TK.Hold, c.Id);

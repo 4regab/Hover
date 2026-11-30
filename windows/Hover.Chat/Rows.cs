@@ -442,7 +442,7 @@ public sealed partial class ChatThread
             tb.Text = "";
             var cw = tb.Layout.Width + 13 + 4 + 10;
             rx -= cw;
-            fr.Shapes.Add(Shape.SvgOf(rx + 5, hy + (head - 12) / 2, 12, 12, Icons.PathSvg(done ? Icons.Check : Icons.Copy, l.Color, 12, 2)));
+            fr.Shapes.Add(Shape.SvgOf(rx + 5, hy + (head - 12) / 2, 12, 12, Icons.PathSvg(done ? Icons.Check : Icons.Copy, l.Color, 12, 2), Ui.Moves.Of(Icons.Copy)));
             tb.X = rx + 21;
             tb.Y = hy + (head - tb.Layout.Height) / 2;
             fr.Texts.Add(tb);

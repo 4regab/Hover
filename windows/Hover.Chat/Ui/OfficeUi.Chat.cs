@@ -225,6 +225,8 @@ public sealed partial class OfficeUi
         cv.PushMove(cx0, threadTop);
         painter.Time = now / 1000;
         painter.HoverBar = HBarAt(px, py) is { } hb ? (hb.Section, hb.Scroller) : hDrag is { } hd ? (hd.Section, hd.Scroller) : null;
+        painter.Motions = pen.Motions;
+        painter.Pointer = Over(threadRect) ? (px - cx0, py - threadTop) : null;
         painter.Paint(thread, cv, scroll, threadH);
         cv.PopMove();
         // The thread's own scroll bar, at the pane's right edge.
@@ -245,7 +247,7 @@ public sealed partial class OfficeUi
             var jy = threadTop + threadH - 24 - (compose ? 12 : 56);
             pen.Box(jx, jy, jw, 24, 12, Rgba.Of(0x1c1a24, 0.95));
             pen.Border(jx, jy, jw, 24, 12, 1, Rgba.Of(0xffffff, 0.1));
-            pen.Icon(Glyphs.Down, jx + 10, jy + 6, 12, Pen.Ink);
+            pen.Icon(Glyphs.Down, jx + 10, jy + 6, 12, Pen.Ink, hot: Over(new Rect4(jx, jy, jw, 24)));
             pen.Text("Latest", jx + 10 + 12 + 5, jy + (24 - pen.LineHeight(Pen.F(11, 400, Pen.Ink))) / 2, Pen.F(11, 400, Pen.Ink));
             Add(new Rect4(jx, jy, jw, 24), "latest");
         }
@@ -345,7 +347,7 @@ public sealed partial class OfficeUi
         {
             var cy = y + (hdrH - 24) / 2;
             var hov = Over(new Rect4(hx, cy, 28, 24));
-            pen.Icon(Glyphs.Cloud, hx + 7.5f, cy + 5.5f, 13, hov ? Rgba.Of(0xa9cbff) : Rgba.Of(0x8fbcff));
+            pen.Icon(Glyphs.Cloud, hx + 7.5f, cy + 5.5f, 13, hov ? Rgba.Of(0xa9cbff) : Rgba.Of(0x8fbcff), hot: hov);
             Add(new Rect4(hx, cy, 28, 24), "openCloud");
         }
     }
@@ -375,7 +377,7 @@ public sealed partial class OfficeUi
         var r = new Rect4(x, y, 28, 28);
         var hov = Over(r) || active;
         pen.Box(r, 7, hov ? Rgba.Of(0xffffff, 0.043) : Rgba.Clear);
-        pen.Icon(body, x + (28 - iconSize) / 2, y + (28 - iconSize) / 2, iconSize, hov ? Pen.Ink : Rgba.Of(0xf6f2ff, 0.5));
+        pen.Icon(body, x + (28 - iconSize) / 2, y + (28 - iconSize) / 2, iconSize, hov ? Pen.Ink : Rgba.Of(0xf6f2ff, 0.5), hot: Over(r));
         Add(r, id, n);
     }
 
@@ -388,7 +390,7 @@ public sealed partial class OfficeUi
         var hov = Over(r);
         pen.Box(r, 17, hov ? Rgba.Of(0x282230, 0.62) : Rgba.Of(0x1c1822, 0.32));
         pen.Border(r.X, r.Y, r.W, r.H, 17, 1, Rgba.Of(0xffffff, 0.1));
-        pen.Icon(Glyphs.Chat, r.X + 9, r.Y + 9, 16, Pen.Ink);
+        pen.Icon(Glyphs.Chat, r.X + 9, r.Y + 9, 16, Pen.Ink, hot: hov);
         if (draft)
         {
             pen.Box(r.X + r.W - 9, r.Y - 1, 10, 10, 5, Pen.Lilac);

@@ -1,3 +1,5 @@
+using Hover.Notch;
+
 namespace Hover.Settings;
 
 /// <summary>
@@ -86,4 +88,23 @@ public static class SettingsIcons
 
     /// <summary>The icon as the elements the panels draw (round caps and joins, stroked).</summary>
     public static string Body(string name) => $"<path d=\"{Path(name)}\"/>";
+
+    /// <summary>How the icon moves on a hovered or focused button (the motions are <see cref="IconMotions"/>'); an icon not named grows a little.</summary>
+    public static Motion MotionOf(string name) => name switch
+    {
+        "add" or "close" => Motion.Quarter,
+        "settings" => Motion.Gear,
+        "delete" or "cut" => Motion.Shake,
+        "refresh" => Motion.Spin,
+        "reset" => Motion.SpinBack,
+        "bell" => Motion.Ring,
+        "heart" or "star" or "sparkles" or "bolt" or "flame" => Motion.Pulse,
+        "music" or "ghost" or "bot" => Motion.Rock,
+        "rename" or "compose" => Motion.Write,
+        "chevron-down" or "import" => Motion.NudgeDown,
+        "chevron-up" or "send" or "rocket" or "cloud" => Motion.NudgeUp,
+        "chevron-left" or "return" => Motion.NudgeLeft,
+        "chevron-right" or "forward" => Motion.NudgeRight,
+        _ => Motion.Grow,
+    };
 }

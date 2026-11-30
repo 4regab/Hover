@@ -1,3 +1,5 @@
+using Hover.Notch;
+
 namespace Hover.Voice;
 
 /// <summary>A picture for the card: opaque or premultiplied BGRA pixels.</summary>
@@ -36,6 +38,9 @@ public sealed class CardUi
 
     /// <summary>The id of the target under the pointer.</summary>
     public string? Hover { get; set; }
+
+    /// <summary>The hover motions of the card's icons (its chevrons, the cloud switch, a screenshot's close). The notch keeps drawing while one moves.</summary>
+    public IconMotions Motions { get; } = new();
 
     /// <summary>Seconds on the notch's clock: the caret blinks by it.</summary>
     public double Now { get; set; }
