@@ -307,6 +307,9 @@ func (p *notchPlat) Cursor() (int, int) {
 
 func (p *notchPlat) Buttons() bool { return p.w.ButtonDown() }
 
+// CtrlHeld is only true while the notch has the keyboard: Wayland shows no other program's keys.
+func (p *notchPlat) CtrlHeld() bool { return p.w.CtrlDown() }
+
 func (p *notchPlat) Place(r notch.Rect) {
 	p.win = r
 	s := float64(p.out().Scale)

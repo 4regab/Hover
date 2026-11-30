@@ -289,6 +289,8 @@ func NewHover() Hover { return Hover{State: StateRest, armed: true, zoneSince: -
 
 type Pointer struct {
 	InZone, InPanel, Buttons, Popover, HoverOpens bool
+	// Held is Ctrl down: a way to reach what is under the notch (a browser tab) without it opening.
+	Held bool
 }
 
 func (h *Hover) Poll(now int64, p Pointer) Action {
@@ -297,6 +299,11 @@ func (h *Hover) Poll(now int64, p Pointer) Action {
 		if !p.InZone {
 			h.zoneSince = -1
 			h.armed = true
+			return ActNone
+		}
+		// Ctrl held restarts the dwell, so the peek comes only after Ctrl is let go and the pointer rests again.
+		if p.Held {
+			h.zoneSince = -1
 			return ActNone
 		}
 		if !h.armed || p.Buttons || !p.HoverOpens {

@@ -134,7 +134,7 @@ func (n *NotchCtl) poll() notch.Action {
 	panel := notch.PanelZone(n.Work, n.Scale, n.OpenSize)
 	p := notch.Pointer{
 		InZone: zone.Contains(x, y), InPanel: panel.Contains(x, y), Buttons: buttons,
-		Popover: n.Popover, HoverOpens: n.HoverOpens && !n.Asking,
+		Popover: n.Popover, HoverOpens: n.HoverOpens && !n.Asking, Held: n.Plat.CtrlHeld(),
 	}
 	act := n.Hover.Poll(int64(n.now()), p)
 	// The window takes the pointer only over the shape (and its shadow).

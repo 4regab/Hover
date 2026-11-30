@@ -73,6 +73,7 @@ func (plain) Primary() (notch.Rect, float64) { return notch.Rect{Right: 1920, Bo
 func (plain) Signature() string              { return "" }
 func (plain) Cursor() (int, int)             { return -100, -100 }
 func (plain) Buttons() bool                  { return false }
+func (plain) CtrlHeld() bool                 { return false }
 func (plain) Place(notch.Rect)               {}
 func (plain) Raise()                         {}
 func (plain) SetAcceptsKeys(bool)            {}
