@@ -342,6 +342,7 @@ func (p *NotchPlat) Signature() string {
 
 func (p *NotchPlat) Cursor() (int, int) { return Cursor() }
 func (p *NotchPlat) Buttons() bool      { return ButtonsDown() }
+func (p *NotchPlat) CtrlHeld() bool     { return KeyDown(vkControl) }
 func (p *NotchPlat) Place(r notch.Rect) { p.W.Place(r.Left, r.Top, r.Right, r.Bottom) }
 func (p *NotchPlat) Raise()             { p.W.Raise() }
 

@@ -797,6 +797,13 @@ func (w *Win) ButtonDown() bool {
 	return s != nil && s.ptrFocus == w && s.buttons != 0
 }
 
+// CtrlDown says Ctrl is down. Wayland tells a program the modifiers only while it has the
+// keyboard, which the resting notch never does (KeyboardNone), so this is false there.
+func (w *Win) CtrlDown() bool {
+	s := w.d.seat
+	return s != nil && s.mods&key.ModCtrl != 0
+}
+
 // LogicalSize is the size in logical pixels.
 func (w *Win) LogicalSize() (int, int) { return w.lw, w.lh }
 
