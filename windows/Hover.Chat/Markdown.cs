@@ -270,7 +270,7 @@ sealed class MdLayout(IShaper shaper, IRenderSource source, string? copied)
         // The copy icon and the word, no fill until hovered.
         float bw = lab.Layout.Width + 8 + 13 + 5 + 8, bh = 22;
         float bx = w - 5 - bw, by = 1 + (head - bh) / 2;
-        fr.Shapes.Add(Shape.SvgOf(bx + 8, by + (bh - 13) / 2, 13, 13, Icons.PathSvg(icon, bl3.Color, 13, 2)));
+        fr.Shapes.Add(Shape.SvgOf(bx + 8, by + (bh - 13) / 2, 13, 13, Icons.PathSvg(icon, bl3.Color, 13, 2), Ui.Moves.Of(icon)));
         lab.X = bx + 8 + 13 + 5;
         lab.Y = by + (bh - lab.Layout.Height) / 2;
         fr.Add(lab);

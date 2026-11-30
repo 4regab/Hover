@@ -229,7 +229,7 @@ sealed partial class NotchHost : IDisposable
 
     // MARK: Appearance
 
-    static bool AnimationsOn()
+    internal static bool AnimationsOn()
     {
         var on = 1;
         return !SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, ref on, 0) || on != 0;

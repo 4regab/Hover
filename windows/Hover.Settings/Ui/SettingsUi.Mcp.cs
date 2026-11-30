@@ -11,6 +11,8 @@ sealed class NullCanvas : ICanvas
     public void PopClip() { }
     public void PushMove(float dx, float dy) { }
     public void PopMove() { }
+    public void PushTransform(System.Numerics.Matrix3x2 m) { }
+    public void PopTransform() { }
     public void PushOpacity(float opacity) { }
     public void PopOpacity() { }
     public void Fill(Rect4 r, float[] radius, Rgba c) { }
@@ -55,7 +57,7 @@ public sealed partial class SettingsUi
     {
         var hover = Hot(TK.Mini, action, what.GetHashCode());
         if (hover) Box(x, y, 28, 28, 7, C(P.RowHover));
-        Icon(icon, x + 7, y + 7, 14, hover ? hotColour : Dim);
+        Icon(icon, x + 7, y + 7, 14, hover ? hotColour : Dim, hot: Lit(TK.Mini, action, what.GetHashCode()));
         Add(new Rect4(x, y, 28, 28), TK.Mini, action, what.GetHashCode(), what);
     }
 
@@ -240,7 +242,7 @@ public sealed partial class SettingsUi
             if (showAdd)
             {
                 if (Hot(TK.Act, "McpAdd")) Box(x, cy, width, 46, 0, C(P.RowHover));
-                Icon("add", x + 14, cy + 15, 16, Dim);
+                Icon("add", x + 14, cy + 15, 16, Dim, hot: Lit(TK.Act, "McpAdd"));
                 pen.TextIn("Add MCP server", new Rect4(x + 14 + 16 + 10, cy, 300, 46), F(13, 400, Dim), left: true);
                 Add(new Rect4(x, cy, width, 46), TK.Act, "McpAdd");
                 cy += 46;

@@ -367,6 +367,7 @@ public sealed partial class OfficeUi
         Animating = false;
         NextFrameMs = double.MaxValue;
         Dirty = false;
+        pen.Motions.Frame(nowMs);
         DeskTick();
         ListsTick();
         if (ToastText is not null && now > toastUntil) ToastText = null;
@@ -378,6 +379,8 @@ public sealed partial class OfficeUi
         else PaintOffice(compact);
         PaintOverlays();
         if (focus != Focus.None && FocusedBox() is not null) Need(265);
+        // An icon on a hovered button is on its way to its pose or back: about sixty frames a second until it is there.
+        if (pen.Motions.Moving) Need(16);
     }
 
     /// <summary>A layer that takes the pointer (a menu, a card): what is under it does not see the pointer.</summary>

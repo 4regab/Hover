@@ -59,6 +59,14 @@ sealed class D2DCanvas(Gfx g, DwShaper shaper, ImageStore images) : ICanvas, IDi
 
     public void PopMove() => dc.Transform = moves.Pop();
 
+    public void PushTransform(Matrix3x2 m)
+    {
+        moves.Push(dc.Transform);
+        dc.Transform = m * dc.Transform;
+    }
+
+    public void PopTransform() => dc.Transform = moves.Pop();
+
     // ponytail: opacity is applied to the colour of each brush, not to a layer, so two shapes that overlap inside a faded
     // part show through each other. The panels fade only buttons and icons, whose parts do not overlap.
     readonly Stack<float> fades = new();

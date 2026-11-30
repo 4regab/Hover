@@ -107,7 +107,7 @@ public sealed partial class OfficeUi
         if (open) pen.Box(inner, compact ? 8 : 10, new Rgba(0xff, 0xff, 0xff, 0x1f));
         else if (hov) pen.Box(inner, compact ? 8 : 10, new Rgba(0xff, 0xff, 0xff, 0x10));
         var isz = compact ? 15f : 18f;
-        pen.Icon(Glyphs.Menu, inner.X + (sw - isz) / 2, inner.Y + (sh - isz) / 2, isz, hov || open ? Rgba.Of(0xf6f2ff) : new Rgba(0xf6, 0xf2, 0xff, 0x9e));
+        pen.Icon(Glyphs.Menu, inner.X + (sw - isz) / 2, inner.Y + (sh - isz) / 2, isz, hov || open ? Rgba.Of(0xf6f2ff) : new Rgba(0xf6, 0xf2, 0xff, 0x9e), hot: hov);
         Add(inner, "topMenu");
         if (!hov || open) return;
         var tf = Pen.F(11.5, 500, Rgba.Of(0xf6f2ff));
@@ -135,7 +135,7 @@ public sealed partial class OfficeUi
             if (on) pen.Box(cell, (vh - 6) / 2, Rgba.Of(0xffffff, 0.09));
             var ic = i == 0 ? Glyphs.Office : Glyphs.Chat;
             var hov = Over(cell);
-            pen.Icon(ic, cell.X + (cell.W - 15) / 2, cell.Y + (cell.H - 15) / 2, 15, on ? Pen.Lilac : hov ? Pen.Dim : Rgba.Of(0xf6f2ff, 0.45));
+            pen.Icon(ic, cell.X + (cell.W - 15) / 2, cell.Y + (cell.H - 15) / 2, 15, on ? Pen.Lilac : hov ? Pen.Dim : Rgba.Of(0xf6f2ff, 0.45), hot: hov);
             Add(cell, "view", i);
             if (!hov) continue;
             // The name of the half the pointer is on, under it (internal/ui/officeview.go).
@@ -160,7 +160,7 @@ public sealed partial class OfficeUi
             var hov = Over(r);
             pen.Box(r, 18, Rgba.Of(0x1c1822, hov ? 0.95 : 0.82));
             pen.Border(r.X, r.Y, r.W, r.H, 18, 1, Rgba.Of(0xffffff, 0.14));
-            pen.Icon(Glyphs.Plus, r.X + 10, r.Y + 10, 16, Pen.Ink);
+            pen.Icon(Glyphs.Plus, r.X + 10, r.Y + 10, 16, Pen.Ink, hot: hov);
             // The dot says there are words waiting in the box (the Go button shows it only then).
             if (task.Text.Length > 0) pen.Box(r.Right - 8, r.Y + 1, 6, 6, 3, Pen.Lilac);
             Add(r, "fab");
@@ -263,13 +263,13 @@ public sealed partial class OfficeUi
         if (hov) pen.Box(r, 8, Rgba.Of(0xffffff, 0.043));
         var tx = x + 9;
         if (p.Mark is not null) { pen.Mark(p.Mark, tx, y + (h0 - 16) / 2, 16); tx += 22; }
-        else if (p.Icon is not null) { pen.Icon(p.Icon, tx + 1, y + (h0 - 14) / 2, 14, hov ? Pen.Ink : p.Fg); tx += 22; }
+        else if (p.Icon is not null) { pen.Icon(p.Icon, tx + 1, y + (h0 - 14) / 2, 14, hov ? Pen.Ink : p.Fg, hot: !p.Chevron && Over(r)); tx += 22; }
         var color = hov ? Pen.Ink : p.Fg;
         var tail = p.Chevron ? 6 + 13 + 9 : 9;
         // Pen.Text takes a width of 0 to mean "no limit", so a pill with no room for words draws none.
         var room = pw - (tx - x) - tail;
         if (room > 4) pen.Text(p.Text, tx, y + (h0 - pen.LineHeight(f)) / 2, f with { Color = color }, room);
-        if (p.Chevron) pen.Icon(Glyphs.Chevron, x + pw - 9 - 13, y + (h0 - 13) / 2, 13, color);
+        if (p.Chevron) pen.Icon(Glyphs.Chevron, x + pw - 9 - 13, y + (h0 - 13) / 2, 13, color, hot: Over(r));
         Add(r, p.Id);
         return pw;
     }
@@ -312,7 +312,7 @@ public sealed partial class OfficeUi
         {
             var fold = new Rect4(box.Right - 12 - 30, cy, 30, 30);
             pen.Box(fold, 8, Rgba.Of(0xffffff, Over(fold) ? 0.1 : 0.05));
-            pen.Icon(Glyphs.Chevron, fold.X + 8, fold.Y + 8, 14, Pen.Dim);
+            pen.Icon(Glyphs.Chevron, fold.X + 8, fold.Y + 8, 14, Pen.Dim, hot: Over(fold));
             Add(fold, "taskFold");
         }
         // The bar.
@@ -320,7 +320,7 @@ public sealed partial class OfficeUi
         var bh = 28f;
         var x = box.X + (start ? 12 : 8);
         var attach = new Rect4(x, barY, 28, bh);
-        pen.Icon(Glyphs.Plus, x + 7, barY + 7, 14, Over(attach) ? Pen.Ink : Pen.Dim);
+        pen.Icon(Glyphs.Plus, x + 7, barY + 7, 14, Over(attach) ? Pen.Ink : Pen.Dim, hot: Over(attach));
         Add(attach, "attach");
         x += 28 + 2;
         // The round button is at the right and keeps its size; the pills between share what is left (FitPills).
@@ -341,7 +341,7 @@ public sealed partial class OfficeUi
             {
                 var cloud = new Rect4(x, barY, 28, bh);
                 pen.Box(cloud, 8, taskCloud ? Rgba.Of(0x8fbcff, Over(cloud) ? 0.28 : 0.18) : Over(cloud) ? Rgba.Of(0xffffff, 0.043) : Rgba.Clear);
-                pen.Icon(Glyphs.Cloud, x + 7, barY + 7, 14, taskCloud ? Rgba.Of(0x8fbcff) : Pen.Dim);
+                pen.Icon(Glyphs.Cloud, x + 7, barY + 7, 14, taskCloud ? Rgba.Of(0x8fbcff) : Pen.Dim, hot: Over(cloud));
                 Add(cloud, "cloud");
                 x += 28 + 2;
             }
@@ -368,7 +368,7 @@ public sealed partial class OfficeUi
         var enabled = task.Text.Trim().Length > 0;
         var hov = Over(send) && enabled;
         pen.Box(send, gs / 2, !enabled ? Rgba.Of(0xffffff, 0.07) : hov ? Rgba.Of(0xffffff) : Pen.Ink);
-        pen.Icon(Glyphs.Send, send.X + (gs - 16) / 2, send.Y + (gs - 16) / 2, 16, enabled ? Rgba.Of(0x0c0b0e) : Rgba.Of(0xf6f2ff, 0.28), 2.4f);
+        pen.Icon(Glyphs.Send, send.X + (gs - 16) / 2, send.Y + (gs - 16) / 2, 16, enabled ? Rgba.Of(0x0c0b0e) : Rgba.Of(0xf6f2ff, 0.28), 2.4f, hot: hov);
         Add(send, enabled ? "startTask" : "startOff");
     }
 
@@ -491,7 +491,7 @@ public sealed partial class OfficeUi
         var nr = new Rect4(8, y, lw - 16, 32);
         var nhov = Over(nr);
         pen.Box(nr, 8, Rgba.Of(0xffffff, nhov ? 0.05 : 0));
-        pen.Icon(Glyphs.Compose, 18, y + 8, 16, Pen.Ink);
+        pen.Icon(Glyphs.Compose, 18, y + 8, 16, Pen.Ink, hot: nhov);
         pen.Text("New chat", 43, y + (32 - pen.LineHeight(Pen.F(13.5, 500, Pen.Ink))) / 2, Pen.F(13.5, 500, Pen.Ink));
         Add(nr, "newChat");
         y += 32 + 10;
@@ -516,7 +516,7 @@ public sealed partial class OfficeUi
             var hc = hh ? Rgba.Of(0xf6f2ff, 0.7) : Rgba.Of(0xf6f2ff, 0.5);
             pen.Icon(Glyphs.Folder, hr.X + 8, y + 7, 14, hc);
             pen.Text(folder.Length > 0 ? LastPart(folder) : "No folder", hr.X + 8 + 14 + 7, y + (28 - pen.LineHeight(gf)) / 2, gf with { Color = hc }, Math.Max(hr.W - 8 - 14 - 7 - 7 - 13 - 8, 0));
-            if (hh || shut) pen.Icon(shut ? Glyphs.ChevronRight : Glyphs.Chevron, hr.Right - 8 - 13, y + 7.5f, 13, Rgba.Of(0xf6f2ff, 0.5));
+            if (hh || shut) pen.Icon(shut ? Glyphs.ChevronRight : Glyphs.Chevron, hr.Right - 8 - 13, y + 7.5f, 13, Rgba.Of(0xf6f2ff, 0.5), hot: hh);
             if (y + 28 > listTop && y < h) Add(hr, "head", f, folder);
             y += 28;
             total += 28;
@@ -562,7 +562,7 @@ public sealed partial class OfficeUi
                     if (hov && canDelete)
                     {
                         if (binHot) pen.Box(bin, 6, Rgba.Of(0xff453a, 0.12));
-                        pen.Icon(Desk.DeskIcons.Trash, bin.X + 5, bin.Y + 5, 14, binHot ? Rgba.Of(0xff9a92) : Rgba.Of(0xf6f2ff, 0.5));
+                        pen.Icon(Desk.DeskIcons.Trash, bin.X + 5, bin.Y + 5, 14, binHot ? Rgba.Of(0xff9a92) : Rgba.Of(0xf6f2ff, 0.5), hot: binHot);
                         Add(bin, "rowDelete", i, r.Key);
                     }
                 }
@@ -613,7 +613,7 @@ public sealed partial class OfficeUi
         var chov = Over(chip) || menu?.Kind == "project";
         pen.Icon(Glyphs.Folder, chip.X + 10, chipY + (chipH - 15) / 2, 15, chov ? Pen.Ink : Pen.Dim);
         pen.Text(fl, chip.X + 10 + 15 + 7, chipY + (chipH - pen.LineHeight(ff)) / 2, ff with { Color = chov ? Pen.Ink : Pen.Dim });
-        pen.Icon(Glyphs.Chevron, chip.Right - 10 - 13, chipY + (chipH - 13) / 2, 13, chov ? Pen.Ink : Pen.Dim);
+        pen.Icon(Glyphs.Chevron, chip.Right - 10 - 13, chipY + (chipH - 13) / 2, 13, chov ? Pen.Ink : Pen.Dim, hot: Over(chip));
         Add(chip, "pillFolder");
         var box = new Rect4(cx - bw / 2, chipY + chipH + 22, bw, bh);
         PaintTaskBox(box, true, th);

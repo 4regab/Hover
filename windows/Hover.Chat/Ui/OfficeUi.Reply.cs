@@ -181,7 +181,7 @@ public sealed partial class OfficeUi
             pen.Border(sx, y, 52, 52, 9, 1, Rgba.Of(0xffffff, 0.09));
             var xr = new Rect4(sx + 52 - 21, y + 3, 18, 18);
             pen.Box(xr, 9, Rgba.Of(0x000000, 0.7));
-            pen.Icon(DeskIcons.Close, xr.X + 4.5f, xr.Y + 4.5f, 9, Rgba.Of(0xffffff));
+            pen.Icon(DeskIcons.Close, xr.X + 4.5f, xr.Y + 4.5f, 9, Rgba.Of(0xffffff), hot: Over(xr));
             Add(xr, forTask ? "unshotTask" : "unshot", i);
         }
         return 3 + 52 + 6;
@@ -241,7 +241,7 @@ public sealed partial class OfficeUi
             pen.Text(shown, x + cx + 8, cy + (22 - pen.LineHeight(ChipLook)) / 2, ChipLook, cw - 8 - 3 - 16 - 4);
             var xr = new Rect4(x + cx + cw - 3 - 16, cy + 3, 16, 16);
             if (Over(xr)) pen.Box(xr, 5, Rgba.Of(0xffffff, 0.12));
-            pen.Icon(DeskIcons.Close, xr.X + 3, xr.Y + 3, 10, Pen.Dim);
+            pen.Icon(DeskIcons.Close, xr.X + 3, xr.Y + 3, 10, Pen.Dim, hot: Over(xr));
             Add(xr, "unchip", i);
         }
         if (hidden > 0)
@@ -511,7 +511,7 @@ public sealed partial class OfficeUi
                         var tx = rx + 8;
                         if (r.Kind == 1)
                         {
-                            pen.Icon(DeskIcons.File, tx, ry + (rh - 14) / 2, 14, Pen.Dim);
+                            pen.Icon(DeskIcons.File, tx, ry + (rh - 14) / 2, 14, Pen.Dim, hot: r.Sel || Over(seen));
                             tx += 14 + 9;
                         }
                         var look = r.Kind == 2 ? Pen.Mono(12, Pen.Ink) : Pen.F(13, 400, Pen.Ink);

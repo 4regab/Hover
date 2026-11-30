@@ -78,14 +78,15 @@ public sealed partial class SettingsUi
     public bool Dirty { get; private set; } = true;
 
     /// <summary>A caret is blinking or the pointer is held on something that moves: frames keep coming.</summary>
-    public bool Animating => FocusId is not null || barDragging || sliderId is not null || ToastLive;
+    public bool Animating => FocusId is not null || barDragging || sliderId is not null || ToastLive || plainPen.Motions.Moving;
 
     /// <summary>A toast is showing, so a frame is due when it ends (it would stay on the screen until something else drew).</summary>
     bool ToastLive => ctl.ToastText is not null && (DateTime.UtcNow - ctl.ToastAt).TotalSeconds < ToastSeconds + 0.5;
 
     const double ToastSeconds = 5;
 
-    public double NextFrameMs => 250;
+    /// <summary>An icon on its way to its hover pose wants about sixty frames a second; a caret or a toast, four.</summary>
+    public double NextFrameMs => plainPen.Motions.Moving ? 16 : 250;
 
     public void Invalidate() => Dirty = true;
 
@@ -225,8 +226,9 @@ public sealed partial class SettingsUi
 
     void Frame(float x, float y, float bw, float bh, float r, float width, Rgba c) => pen.Border(x, y, bw, bh, r, width, c);
 
-    void Icon(string name, float x, float y, float size, Rgba c, float stroke = 2)
-        => pen.Icon(SettingsIcons.Body(name), x, y, size, pen.Cv is DimCanvas d && d.Opacity < 1 ? A(c, d.Opacity) : c, stroke);
+    /// <summary>An icon by name; <paramref name="hot"/> when the control it is on is hovered or has the keyboard (<see cref="Lit"/>), and then it moves.</summary>
+    void Icon(string name, float x, float y, float size, Rgba c, float stroke = 2, bool hot = false)
+        => pen.Icon(SettingsIcons.Body(name), x, y, size, pen.Cv is DimCanvas d && d.Opacity < 1 ? A(c, d.Opacity) : c, stroke, hot, SettingsIcons.MotionOf(name));
 
     void Opacity(float a, Action draw)
     {
@@ -239,6 +241,8 @@ public sealed partial class SettingsUi
         var key = (int)Math.Round(dim.Opacity * 1000);
         if (!fadedPens.TryGetValue(key, out var faded)) fadedPens[key] = faded = new Pen(new FadedShaper(shaper, dim.Opacity));
         faded.Cv = dim;
+        // One set of icon motions for the page, whichever pen draws the icon.
+        faded.Motions = plainPen.Motions;
         pen = faded;
         try { draw(); }
         finally
@@ -282,6 +286,9 @@ public sealed partial class SettingsUi
 
     bool Hot(TK k, string id, int n = 0) => hot is { } t && t.K == k && t.Id == id && t.N == n;
 
+    /// <summary>The control is under the pointer, or has the keyboard with its ring showing (a key moved it there): its icon moves.</summary>
+    bool Lit(TK k, string id, int n = 0) => Hot(k, id, n) || (kring && kfocus is { } f && f.K == k && f.Id == id && f.N == n);
+
     bool Down(TK k, string id, int n = 0) => pointerDown && pressed is { } t && t.K == k && t.Id == id && t.N == n && Hot(k, id, n);
 
     void Clipped(Rect4 r, Action draw)
@@ -313,6 +320,7 @@ public sealed partial class SettingsUi
         w = width;
         h = height;
         now = nowMs;
+        plainPen.Motions.Frame(nowMs);
         P = ctl.Palette;
         MakeInks();
         Dirty = false;

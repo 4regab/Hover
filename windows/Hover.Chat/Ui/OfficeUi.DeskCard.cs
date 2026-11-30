@@ -389,7 +389,7 @@ public sealed partial class OfficeUi
             var ry = tly + (th - rows) / 2;
             var tix = tlx + 7;
             var icol = t.Enabled ? Rgba.Of(0xececf0, 0.9) : Rgba.Of(0xececf0, 0.38);
-            pen.Icon(DeskIcons.Of(t.Id), tix, ry + (15 - 14) / 2f, 14, icol);
+            pen.Icon(DeskIcons.Of(t.Id), tix, ry + (15 - 14) / 2f, 14, icol, hot: hov);
             if (t.Badge > 0)
             {
                 var bw = Math.Max(14, pen.Width(t.Badge.ToString(), Pen.F(9, 600, Pen.Ink)) + 6);
@@ -418,7 +418,7 @@ public sealed partial class OfficeUi
         var go = new Rect4(ix + iw - 3 - 30, cy + input - 3 - 30, 30, 30);
         pen.Box(go, 15, !enabled ? Rgba.Of(0xffffff, 0.07) : Over(go) ? Rgba.Of(0xffffff) : Rgba.Of(0xf6f2ff));
         if (stop) pen.Box(go.X + 9.5f, go.Y + 9.5f, 11, 11, 2.5f, Rgba.Of(0x000000));
-        else pen.Icon(DeskIcons.Up, go.X + 7, go.Y + 7, 16, enabled ? Rgba.Of(0x0c0b0e) : Rgba.Of(0xf6f2ff, 0.28));
+        else pen.Icon(DeskIcons.Up, go.X + 7, go.Y + 7, 16, enabled ? Rgba.Of(0x0c0b0e) : Rgba.Of(0xf6f2ff, 0.28), hot: enabled && Over(go));
         Add(go, enabled ? (stop ? "cardStop" : "cardSend") : "cardSendOff");
         cy += input + 5;
 
@@ -429,7 +429,7 @@ public sealed partial class OfficeUi
         pen.Border(ix, cy, iw, 28, 10, 1, bot with { A = 89 });
         pen.Icon(DeskIcons.Chat, ix + 10, cy + 6, 16, Rgba.Of(0xffffff));
         pen.Text("Open the chat with " + Bots.Name(s.Bot), ix + 10 + 16 + 10, cy + (28 - pen.LineHeight(Pen.F(12.5, 600, Pen.Ink))) / 2, Pen.F(12.5, 600, Rgba.Of(0xffffff)), iw - 20 - 16 - 10 - 13 - 10);
-        pen.Icon(DeskIcons.Enter, ix + iw - 10 - 13, cy + 7.5f, 13, Rgba.Of(0xffffff, 0.55));
+        pen.Icon(DeskIcons.Enter, ix + iw - 10 - 13, cy + 7.5f, 13, Rgba.Of(0xffffff, 0.55), hot: chov);
         Add(chat, "cardChat");
         pen.Cv.PopClip();
         _ = rowEnd;

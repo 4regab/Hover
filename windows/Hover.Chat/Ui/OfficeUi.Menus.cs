@@ -107,7 +107,7 @@ public sealed partial class OfficeUi
             var x = tx + 2 + i * (cw + 2);
             var cell = new Rect4(x, ty + 2, cw, 26);
             if (mode == i) pen.Box(cell, 7, new Rgba(0xff, 0xff, 0xff, 0x24));
-            pen.Icon(times[i], x + (cw - 15) / 2, ty + (30 - 15) / 2, 15, mode == i || Over(cell) ? white : quiet);
+            pen.Icon(times[i], x + (cw - 15) / 2, ty + (30 - 15) / 2, 15, mode == i || Over(cell) ? white : quiet, hot: Over(cell));
             Add(cell, "menuTime", i);
         }
         var gold = Rgba.Of(0xffd27a);
@@ -119,7 +119,7 @@ public sealed partial class OfficeUi
             if (Over(row) || m.Hot == i) pen.Box(row, 8, new Rgba(0xff, 0xff, 0xff, 0x17));
             var on = m.Rows[i].Id == "beats" && env.Beats();
             var icon = m.Rows[i].Id switch { "beats" => Glyphs.Notes, "history" => Glyphs.History, _ => Glyphs.Cog };
-            pen.Icon(icon, row.X + 8, ry + (32 - 15) / 2, 15, on ? gold : quiet);
+            pen.Icon(icon, row.X + 8, ry + (32 - 15) / 2, 15, on ? gold : quiet, hot: Over(row) || m.Hot == i);
             pen.Text(m.Rows[i].Label, row.X + 8 + 15 + 9, ry + (32 - pen.LineHeight(lf)) / 2, lf);
             if (on)
             {
@@ -341,7 +341,7 @@ public sealed partial class OfficeUi
         }
         else if (r.Icon is not null)
         {
-            pen.Icon(r.Icon, tx + 1, cy + (rh - 16) / 2, 16, r.Red ? RedInk : hov ? Pen.Ink : Pen.Dim);
+            pen.Icon(r.Icon, tx + 1, cy + (rh - 16) / 2, 16, r.Red ? RedInk : hov ? Pen.Ink : Pen.Dim, hot: hov);
             tx += 26;
         }
         var labelW = rr.Right - tx - 8 - (r.On ? 20 : 0);

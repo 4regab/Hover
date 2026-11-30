@@ -58,6 +58,8 @@ public sealed class Shape
     /// <summary>Image: object-fit: cover (a prompt's thumbnails).</summary>
     public bool Cover;
     public List<(float X, float Y)> Pts = [];
+    /// <summary>Svg: how the icon moves while the button it is on is hovered (<see cref="ThreadPainter"/>); None for an icon on no button.</summary>
+    public Hover.Notch.Motion Motion;
 
     public void Shift(float dx, float dy)
     {
@@ -86,8 +88,8 @@ public sealed class Shape
     public static Shape BoxOf(float x, float y, float w, float h, float[] r, Rgba fill, Rgba stroke, float sw)
         => new() { Kind = ShapeKind.Rect, X = x, Y = y, W = w, H = h, Radius = r, Fill = fill, Stroke = stroke, SW = sw };
 
-    public static Shape SvgOf(float x, float y, float w, float h, string svg)
-        => new() { Kind = ShapeKind.Svg, X = x, Y = y, W = w, H = h, Src = svg };
+    public static Shape SvgOf(float x, float y, float w, float h, string svg, Hover.Notch.Motion motion = Hover.Notch.Motion.None)
+        => new() { Kind = ShapeKind.Svg, X = x, Y = y, W = w, H = h, Src = svg, Motion = motion };
 
     public static float[] Round(float r) => [r, r, r, r];
 }

@@ -17,6 +17,11 @@ public interface ICanvas
 
     void PopMove();
 
+    /// <summary>Everything drawn until <see cref="PopTransform"/> is turned, scaled and moved by the matrix, in the current coordinates (an icon's hover motion).</summary>
+    void PushTransform(System.Numerics.Matrix3x2 m);
+
+    void PopTransform();
+
     /// <summary>Multiplies the opacity of what is drawn until <see cref="PopOpacity"/>.</summary>
     void PushOpacity(float opacity);
 

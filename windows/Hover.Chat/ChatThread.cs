@@ -342,7 +342,7 @@ public sealed partial class ChatThread
             foreach (var b in buttons)
             {
                 rx -= 26;
-                fr.Shapes.Add(Shape.SvgOf(rx + 6, rowY + 6, 14, 14, Icons.PathSvg(b.Icon, b.C, 14, 2)));
+                fr.Shapes.Add(Shape.SvgOf(rx + 6, rowY + 6, 14, 14, Icons.PathSvg(b.Icon, b.C, 14, 2), Ui.Moves.Of(b.Icon)));
                 fr.Hits.Add(new HitRect(new Rect4(rx, rowY, 26, rowH), b.Act));
             }
             if (t.When.Length > 0)
@@ -473,7 +473,7 @@ public sealed partial class ChatThread
                     var tb = Line(b.Word, l, 0);
                     tb.Text = "";
                     var bw2 = 5 + 13 + 4 + tb.Layout.Width + 5;
-                    fr.Shapes.Add(Shape.SvgOf(x + 5, y + (arow - 13) / 2, 13, 13, Icons.PathSvg(b.Icon, ic, 13, 2)));
+                    fr.Shapes.Add(Shape.SvgOf(x + 5, y + (arow - 13) / 2, 13, 13, Icons.PathSvg(b.Icon, ic, 13, 2), Ui.Moves.Of(b.Icon)));
                     tb.X = x + 22;
                     tb.Y = y + (arow - tb.Layout.Height) / 2;
                     fr.Texts.Add(tb);

@@ -1,3 +1,7 @@
+using DeskIcons = Hover.Chat.Desk.DeskIcons;
+using IconMotions = Hover.Notch.IconMotions;
+using Motion = Hover.Notch.Motion;
+
 namespace Hover.Chat.Ui;
 
 /// <summary>A place that answers a click, and what it means. Each frame makes a new list; input is read against the last one.</summary>
@@ -124,9 +128,41 @@ public sealed class Pen(IShaper shaper)
 
     public void Rule(float x, float y, float w, Rgba c) => Cv.Fill(new Rect4(x, y, w, 1), Square, c);
 
-    /// <summary>An icon from the 24-unit grid (<see cref="Icons"/> bodies and the panels' own) at a size.</summary>
-    public void Icon(string body, float x, float y, float size, Rgba c, float stroke = 2)
-        => Cv.Svg(Icons.PathSvg(body, c, size, stroke), new Rect4(x, y, size, size));
+    /// <summary>The hover motions of the icons this pen draws (one set per surface: the panels, Settings).</summary>
+    public IconMotions Motions { get; set; } = new();
+
+    /// <summary>
+    /// An icon from the 24-unit grid (<see cref="Icons"/> bodies and the panels' own) at a size. <paramref name="hot"/> is whether the
+    /// button the icon is on is hovered (or has the keyboard): then it moves as <see cref="Moves"/> says for its shape, or as
+    /// <paramref name="motion"/> says. An icon that is not on a button leaves it false and never moves.
+    /// </summary>
+    public void Icon(string body, float x, float y, float size, Rgba c, float stroke = 2, bool hot = false, Motion? motion = null)
+    {
+        var m = motion ?? Moves.Of(body);
+        var box = new Rect4(x, y, size, size);
+        var pose = Motions.Pose(m, x, y, hot);
+        if (m == Motion.Spread && !pose.IsRest)
+        {
+            // The bars are drawn one by one so the outer two can part; the middle one stays.
+            var d = pose.Dy * size;
+            foreach (var (bar, dy) in new[] { (Glyphs.MenuTop, -d), (Glyphs.MenuMid, 0f), (Glyphs.MenuBottom, d) })
+            {
+                Cv.PushMove(0, dy);
+                Cv.Svg(Icons.PathSvg(bar, c, size, stroke), box);
+                Cv.PopMove();
+            }
+            return;
+        }
+        var svg = Icons.PathSvg(body, c, size, stroke);
+        if (pose.IsRest)
+        {
+            Cv.Svg(svg, box);
+            return;
+        }
+        Cv.PushTransform(pose.Matrix(x, y, size, size));
+        Cv.Svg(svg, box);
+        Cv.PopTransform();
+    }
 
     public void Mark(string tool, float x, float y, float size) => Cv.Svg("mark:" + tool, new Rect4(x, y, size, size));
 }
@@ -152,6 +188,10 @@ public static class Glyphs
     public const string Sidebar = "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"3\"/><path d=\"M9 4v16\"/>";
     public const string Down = "<path d=\"M12 5v14M5 12l7 7 7-7\"/>";
     public const string Menu = "<path d=\"M4 7h16M4 12h16M4 17h16\"/>";
+    // The same three bars one by one, for the spread on hover.
+    public const string MenuTop = "<path d=\"M4 7h16\"/>";
+    public const string MenuMid = "<path d=\"M4 12h16\"/>";
+    public const string MenuBottom = "<path d=\"M4 17h16\"/>";
     // The office menu's own icons (internal/ui/officeview.go): the time of day (follow the clock, night, day), the beats, the history.
     public const string Auto = "<path d=\"M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Z M12 4a8 8 0 0 0 0 16Z\"/>";
     public const string Night = "<path d=\"M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z\"/>";
@@ -165,4 +205,46 @@ public static class Glyphs
     public const string Laptop = "<path d=\"M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16\"/>";
     public const string Eye = "<path d=\"M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>";
     public const string Search = "<circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"m20 20-3.5-3.5\"/>";
+}
+
+/// <summary>
+/// Which hover motion each icon of the panels and the thread gets, by its shape (the motions are defined in <see cref="IconMotions"/>).
+/// An icon not listed grows a little.
+/// </summary>
+public static class Moves
+{
+    static readonly Dictionary<string, Motion> Table = Build();
+
+    public static Motion Of(string body) => Table.TryGetValue(body, out var m) ? m : Motion.Grow;
+
+    static Dictionary<string, Motion> Build()
+    {
+        var t = new Dictionary<string, Motion>(StringComparer.Ordinal);
+        void Set(Motion m, params string[] bodies)
+        {
+            // Two sets can share a shape; the last word wins rather than a duplicate key throwing.
+            foreach (var b in bodies) t[b] = m;
+        }
+        Set(Motion.Quarter, Glyphs.Plus, Glyphs.Close, DeskIcons.Add, DeskIcons.Close);
+        Set(Motion.Gear, Glyphs.Cog);
+        Set(Motion.Half, Glyphs.Sun, Glyphs.Auto);
+        Set(Motion.Rock, Glyphs.Night, Glyphs.Notes);
+        Set(Motion.Shake, Glyphs.Bin, DeskIcons.Trash);
+        Set(Motion.Lens, Glyphs.Search, DeskIcons.Search);
+        Set(Motion.Write, Glyphs.Compose, Icons.Pencil, DeskIcons.Rename);
+        Set(Motion.Spin, Icons.Retry);
+        Set(Motion.SpinBack, Glyphs.History, Icons.Try);
+        Set(Motion.Back, Icons.Undo);
+        Set(Motion.NudgeUp, Glyphs.Send, DeskIcons.Up, Glyphs.Cloud, DeskIcons.Cloud);
+        Set(Motion.NudgeDown, Glyphs.Chevron, Glyphs.Down, DeskIcons.ChevronDown);
+        Set(Motion.NudgeRight, Glyphs.ChevronRight, DeskIcons.ChevronRight);
+        Set(Motion.NudgeLeft, DeskIcons.Back, DeskIcons.Enter);
+        Set(Motion.NudgeUpRight, DeskIcons.External);
+        Set(Motion.Ring, DeskIcons.Bell);
+        Set(Motion.Pulse, DeskIcons.Sparkles);
+        Set(Motion.Swell, Glyphs.Office);
+        Set(Motion.Wiggle, Glyphs.Chat);
+        Set(Motion.Spread, Glyphs.Menu);
+        return t;
+    }
 }
