@@ -279,17 +279,28 @@ public sealed class VoiceCardPainter : IDisposable
         return geometries[key] = geometry;
     }
 
-    /// <summary>A line icon from the 24-unit grid, stroked at 2/24 of its size.</summary>
-    void Icon(string path, double x, double y, double size, Col c)
+    /// <summary>A line icon from the 24-unit grid, stroked at 2/24 of its size. <paramref name="hot"/>: its button is hovered, and it moves (<see cref="MotionOf"/>).</summary>
+    void Icon(string path, double x, double y, double size, Col c, bool hot = false)
     {
         if (!drawing) return;
         var geometry = GeometryOf(path);
         var saved = dc.Transform;
         var k = (float)(size / 24);
-        dc.Transform = Matrix3x2.CreateScale(k) * Matrix3x2.CreateTranslation((float)x, (float)y) * saved;
+        var pose = ui.Motions.Pose(MotionOf(path), (float)x, (float)y, hot);
+        var move = pose.IsRest ? Matrix3x2.Identity : pose.Matrix((float)x, (float)y, (float)size, (float)size);
+        dc.Transform = Matrix3x2.CreateScale(k) * Matrix3x2.CreateTranslation((float)x, (float)y) * move * saved;
         dc.DrawGeometry(geometry, Brush(c), 2f, Round());
         dc.Transform = saved;
     }
+
+    /// <summary>How each of the card's icons moves on a hovered button (the motions are <see cref="IconMotions"/>').</summary>
+    static Motion MotionOf(string path) => path switch
+    {
+        IconClose => Motion.Quarter,
+        IconChevronDown => Motion.NudgeDown,
+        IconCloud => Motion.NudgeUp,
+        _ => Motion.Grow,
+    };
 
     const string IconCheck = "M 20 6 L 9 17 l -5 -5";
     const string IconMic = "M 12 2 a 3 3 0 0 0 -3 3 v 6 a 3 3 0 0 0 6 0 V 5 a 3 3 0 0 0 -3 -3 Z M 5 11 a 7 7 0 0 0 14 0 M 12 18 v 4";
@@ -417,6 +428,7 @@ public sealed class VoiceCardPainter : IDisposable
         drawing = true;
         alpha = opacity;
         Targets.Clear();
+        ui.Motions.Frame(ui.Now * 1000);
         try { return Layout(view, x, y, openH); }
         finally
         {
@@ -433,6 +445,9 @@ public sealed class VoiceCardPainter : IDisposable
     static string Id(CardAct a) => a.Name + ":" + a.S + ":" + a.N.ToString(CultureInfo.InvariantCulture);
 
     bool Hovered(CardAct a) => ui.Hover == Id(a);
+
+    /// <summary>The pick being drawn is under the pointer (its chevron moves).</summary>
+    bool pickLit;
 
     (double W, double H) Layout(VoiceView v, double x, double y, double openH)
     {
@@ -863,7 +878,10 @@ public sealed class VoiceCardPainter : IDisposable
             WithAlpha(disabled ? 0.55 : 1, () =>
             {
                 Box(px, cy, width, 28, 9, PickBg(Hovered(act) && !disabled, open));
+                // A pick with a chevron moves only the chevron.
+                pickLit = Hovered(act) && !disabled;
                 inside(px);
+                pickLit = false;
             });
             if (!disabled) Target(act, px, cy, width, 28);
             px += width + 6;
@@ -888,19 +906,19 @@ public sealed class VoiceCardPainter : IDisposable
                 var tw = Math.Min(Width(card.Target, f12), Math.Max(room, 0));
                 Text(card.Target, f12, tx, cy, White, tw, 28, elide: true);
                 Text(card.Folder, new Fnt(10.5f, 400, Face.Mono), tx + tw + 7, cy, InkFnt, Math.Max(room - tw, 0), 28, elide: true);
-                Icon(IconChevronDown, x + fw - 9 - 11, cy + 8.5, 11, InkDim);
+                Icon(IconChevronDown, x + fw - 9 - 11, cy + 8.5, 11, InkDim, pickLit);
             });
         }
         Pick(new CardAct("openMenu", "", v.Menu == 1 ? 0 : 1), aw, v.Menu == 1, x =>
         {
             Mark(card.Tool, x + 6, cy + 6, 16);
             var tw = Text(card.Agent, f12, x + 6 + 16 + 6, cy, White, 0, 28);
-            Icon(IconChevronDown, x + 6 + 16 + 6 + tw + 6, cy + 8.5, 11, InkDim);
+            Icon(IconChevronDown, x + 6 + 16 + 6 + tw + 6, cy + 8.5, 11, InkDim, pickLit);
         });
         Pick(new CardAct("openMenu", "", v.Menu == 2 ? 0 : 2), mw, v.Menu == 2, x =>
         {
             Text(card.Model, f12, x + 9, cy, White, Math.Max(mw - 9 - 5 - 11 - 8, 0), 28, elide: true);
-            Icon(IconChevronDown, x + mw - 8 - 11, cy + 8.5, 11, InkDim);
+            Icon(IconChevronDown, x + mw - 8 - 11, cy + 8.5, 11, InkDim, pickLit);
         });
         if (xw > 0)
         {
@@ -912,7 +930,7 @@ public sealed class VoiceCardPainter : IDisposable
         }
         if (cw > 0)
         {
-            Pick(new CardAct("toggleCloud"), cw, card.Cloud, x => Icon(IconCloud, x + 7, cy + 7.5, 13, card.Cloud ? Blue : InkDim));
+            Pick(new CardAct("toggleCloud"), cw, card.Cloud, x => Icon(IconCloud, x + 7, cy + 7.5, 13, card.Cloud ? Blue : InkDim, pickLit));
         }
         if (rw > 0)
         {
@@ -920,7 +938,7 @@ public sealed class VoiceCardPainter : IDisposable
             {
                 Icon(IconCloud, x + 8, cy + 8, 12, Blue);
                 Text(card.Repo, f12, x + 8 + 12 + 6, cy, White, Math.Max(rw - 8 - 12 - 6 - 6 - 11 - 8, 0), 28, elide: true);
-                Icon(IconChevronDown, x + rw - 8 - 11, cy + 8.5, 11, InkDim);
+                Icon(IconChevronDown, x + rw - 8 - 11, cy + 8.5, 11, InkDim, pickLit);
             });
         }
         return cy + 28 + 9;
@@ -1105,7 +1123,7 @@ public sealed class VoiceCardPainter : IDisposable
                 Border(sx, cy, 72, 52, 9, 1, Rgba(0xffffff17));
                 var act = new CardAct("unattach", "", i);
                 Box(sx + 72 - 21, cy + 3, 18, 18, 9, Rgba(0x000000b3));
-                Icon(IconClose, sx + 72 - 21 + 4.5, cy + 3 + 4.5, 9, White);
+                Icon(IconClose, sx + 72 - 21 + 4.5, cy + 3 + 4.5, 9, White, Hovered(act));
                 Target(act, sx + 72 - 21, cy + 3, 18, 18);
             }
         });

@@ -42,11 +42,11 @@ public static class Icons
         return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 14 14\" width=\"14\" height=\"14\">" + body + "</svg>";
     }
 
-    /// <summary>A chevron, turned down when open.</summary>
+    /// <summary>A chevron, turned down when open. It is on a row that folds, so it nudges the way it points while the row is hovered.</summary>
     public static Shape Caret(float x, float y, float size, Rgba c, bool open)
     {
         var p = open ? "m6 9 6 6 6-6" : "m9 6 6 6-6 6";
-        return Shape.SvgOf(x, y, size, size, $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"{F(size)}\" height=\"{F(size)}\" fill=\"none\" stroke=\"rgb({c.R},{c.G},{c.B})\" stroke-opacity=\"{F(c.A / 255f)}\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"{p}\"/></svg>");
+        return Shape.SvgOf(x, y, size, size, $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"{F(size)}\" height=\"{F(size)}\" fill=\"none\" stroke=\"rgb({c.R},{c.G},{c.B})\" stroke-opacity=\"{F(c.A / 255f)}\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"{p}\"/></svg>", open ? Hover.Notch.Motion.NudgeDown : Hover.Notch.Motion.NudgeRight);
     }
 
     /// <summary>The live verb for a step that is still going.</summary>

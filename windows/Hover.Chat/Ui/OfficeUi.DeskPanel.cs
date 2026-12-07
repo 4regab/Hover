@@ -14,7 +14,7 @@ public sealed partial class OfficeUi
     Laid? panelLaid;
     (int Ver, string Tab, int W, int Id, bool Prefs)? laidSig;
     ChatThread? docThread;
-    readonly ThreadPainter docPainter = new();
+    readonly ThreadPainter docPainter = new() { Layer = 2 };
     Rect4 deskListRect;
     (float X, float Y) docOrigin;
     int formOwner = -1;
@@ -249,7 +249,7 @@ public sealed partial class OfficeUi
             if (on) pen.Box(tr, 7, Rgba.Of(0xffffff, 0.08));
             else if (hov) pen.Box(tr, 7, Rgba.Of(0xffffff, 0.05));
             var col = on ? Pen.Ink : hov ? Pen.Dim : Pen.Faint;
-            pen.Icon(DeskIcons.Of(t.Id), cx + 9, r.Y + 11 + 7.5f, 15, col);
+            pen.Icon(DeskIcons.Of(t.Id), cx + 9, r.Y + 11 + 7.5f, 15, col, hot: hov);
             var title = t.Title;
             var tx = cx + 9 + 15 + 6;
             pen.Text(title, tx, r.Y + 11 + (30 - pen.LineHeight(tf)) / 2, tf with { Color = col });
@@ -266,7 +266,7 @@ public sealed partial class OfficeUi
         pen.Cv.PopClip();
         var close = new Rect4(r.Right - 10 - 28, r.Y + 12, 28, 28);
         if (Over(close)) pen.Box(close, 8, Rgba.Of(0xffffff, 0.08));
-        pen.Icon(DeskIcons.Close, close.X + 7, close.Y + 7, 14, Pen.Dim);
+        pen.Icon(DeskIcons.Close, close.X + 7, close.Y + 7, 14, Pen.Dim, hot: Over(close));
         Add(close, "deskClose");
         pen.Box(r.X, r.Y + 51, r.W, 1, 0, Rgba.Of(0xffffff, 0.06));
     }
@@ -306,7 +306,7 @@ public sealed partial class OfficeUi
             pen.Box(bx, by, bw, 32, 8, Rgba.Of(0xffffff, 0.03));
             var foc = focus == Focus.Desk && deskField?.Key == "find";
             pen.Border(bx, by, bw, 32, 8, 1, foc ? Rgba.Of(0xc4a2ff, 0.3) : Rgba.Of(0xffffff, 0.06));
-            pen.Icon(DeskIcons.Search, bx + 10, by + 9, 14, Pen.Faint);
+            pen.Icon(DeskIcons.Search, bx + 10, by + 9, 14, Pen.Faint, hot: foc || Over(new Rect4(bx, by, bw, 32)));
             var f = PaintField("find", false, new Rect4(bx + 32, by + (32 - pen.LineHeight(Pen.F(12.5, 400, Pen.Ink))) / 2, bw - 42, 18), Pen.F(12.5, 400, Pen.Ink), "Find a file");
             if (f.Box.Text != p.Find)
             {
@@ -440,7 +440,7 @@ public sealed partial class OfficeUi
                     if (r.Act.Length > 0) Add(rect, "drow", idx, r.Act);
                     if (Over(rect)) pen.Box(rect, 8, RowHover);
                     var cx = x + 8;
-                    pen.Icon(DeskIcons.File, cx, y + (h - 14) / 2, 14, Pen.Faint);
+                    pen.Icon(DeskIcons.File, cx, y + (h - 14) / 2, 14, Pen.Faint, hot: r.Act.Length > 0 && Over(rect));
                     cx += 14 + 8;
                     var rx = x + w - 8;
                     var nf = Pen.F(12.5, 500, r.Flag == 4 ? Pen.Dim : Pen.Ink);
@@ -456,9 +456,9 @@ public sealed partial class OfficeUi
                     if (hov) pen.Box(rect, 8, RowHover);
                     var dir = r.Act.StartsWith("dir:", StringComparison.Ordinal);
                     var cx = x + 12 + r.Depth * 16;
-                    if (dir) pen.Icon(r.Flag % 2 == 1 ? DeskIcons.ChevronDown : DeskIcons.ChevronRight, cx, y + (h - 12) / 2, 12, Pen.Faint);
+                    if (dir) pen.Icon(r.Flag % 2 == 1 ? DeskIcons.ChevronDown : DeskIcons.ChevronRight, cx, y + (h - 12) / 2, 12, Pen.Faint, hot: hov);
                     cx += 12 + 8;
-                    pen.Icon(dir ? DeskIcons.Folder : DeskIcons.File, cx, y + (h - 14) / 2, 14, Pen.Faint);
+                    pen.Icon(dir ? DeskIcons.Folder : DeskIcons.File, cx, y + (h - 14) / 2, 14, Pen.Faint, hot: hov && !dir);
                     cx += 14 + 8;
                     var rx = x + w - 12;
                     if (r.Badge.Length > 0)
@@ -485,7 +485,7 @@ public sealed partial class OfficeUi
                     if (r.Act.Length > 0) Add(rect, "drow", idx, r.Act);
                     pen.Box(x, y, w, h, 10, Rgba.Of(0xffffff, Over(rect) ? 0.07 : 0.035));
                     var cx = x + 10;
-                    pen.Icon(r.Flag == 1 ? DeskIcons.ChevronDown : DeskIcons.ChevronRight, cx, y + (h - 12) / 2, 12, Pen.Faint);
+                    pen.Icon(r.Flag == 1 ? DeskIcons.ChevronDown : DeskIcons.ChevronRight, cx, y + (h - 12) / 2, 12, Pen.Faint, hot: r.Act.Length > 0 && Over(rect));
                     cx += 12 + 8;
                     StatusBadge(r.Badge, cx, y + (h - 17) / 2);
                     cx += 17 + 8;
@@ -555,7 +555,7 @@ public sealed partial class OfficeUi
                     pen.Box(cx, y + (h - 8) / 2, 8, 8, 4, Tone(r.Tone));
                     cx += 8 + 10;
                     var rx = x + w - 10;
-                    pen.Icon(r.Flag == 1 ? DeskIcons.ChevronDown : DeskIcons.ChevronRight, rx - 12, y + (h - 12) / 2, 12, Pen.Faint);
+                    pen.Icon(r.Flag == 1 ? DeskIcons.ChevronDown : DeskIcons.ChevronRight, rx - 12, y + (h - 12) / 2, 12, Pen.Faint, hot: r.Act.Length > 0 && Over(rect));
                     rx -= 12 + 10;
                     var rw = pen.Width(r.Right, mono11);
                     Tv(r.Right, rx - rw, y, h, mono11 with { Color = Pen.Faint });
@@ -684,7 +684,7 @@ public sealed partial class OfficeUi
         var cx = x + 12;
         if (icon is not null)
         {
-            pen.Icon(icon, cx, y + (hgt - 13) / 2, 13, look.Color);
+            pen.Icon(icon, cx, y + (hgt - 13) / 2, 13, look.Color, hot: hov);
             cx += 13 + 7;
         }
         Tv(text, cx, y, hgt, look);
@@ -699,6 +699,8 @@ public sealed partial class OfficeUi
         docOrigin = (x - Palette.ThreadPad[3] + 4, y);
         pen.Cv.PushClip(new Rect4(x, y, w + 8, h));
         pen.Cv.PushMove(docOrigin.X, docOrigin.Y);
+        docPainter.Motions = pen.Motions;
+        docPainter.Pointer = Over(new Rect4(x, y, w, h)) ? (px - docOrigin.X, py - docOrigin.Y) : null;
         docPainter.Paint(doc, pen.Cv, 0, h);
         pen.Cv.PopMove();
         pen.Cv.PopClip();
@@ -786,13 +788,13 @@ public sealed partial class OfficeUi
                 EditorMark(editorChoices[0], ix, y + (44 - 15) / 2);
                 ix += 15 + 4;
             }
-            pen.Icon(DeskIcons.ChevronDown, ix, y + (44 - 12) / 2, 12, Pen.Faint);
+            pen.Icon(DeskIcons.ChevronDown, ix, y + (44 - 12) / 2, 12, Pen.Faint, hot: Over(pr));
             Add(pr, "openPill");
             rx -= 8;
             var eb = new Rect4(rx - 28, y + 8, 28, 28);
             pen.Cv.PushOpacity(can ? 1 : 0.3f);
             if (Over(eb) && can) pen.Box(eb, 8, Rgba.Of(0xffffff, 0.08));
-            pen.Icon(DeskIcons.Rename, eb.X + 7, eb.Y + 7, 14, Pen.Dim);
+            pen.Icon(DeskIcons.Rename, eb.X + 7, eb.Y + 7, 14, Pen.Dim, hot: can && Over(eb));
             pen.Cv.PopOpacity();
             if (can) Add(eb, "fEdit");
             rx -= 28 + 8;
@@ -803,7 +805,7 @@ public sealed partial class OfficeUi
             }
             var bb = new Rect4(cx, y + 8, 28, 28);
             if (Over(bb)) pen.Box(bb, 8, Rgba.Of(0xffffff, 0.08));
-            pen.Icon(DeskIcons.Back, bb.X + 7, bb.Y + 7, 14, Pen.Dim);
+            pen.Icon(DeskIcons.Back, bb.X + 7, bb.Y + 7, 14, Pen.Dim, hot: Over(bb));
             Add(bb, "fileBack");
             cx += 28 + 8;
         }

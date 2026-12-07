@@ -118,9 +118,9 @@ sealed partial class NotchHost
 
     bool VoiceShowing => voiceView is not null;
 
-    /// <summary>The aura moves while the listening and working cards show, a box with the keyboard blinks its caret, and a screenshot's flash fades.</summary>
+    /// <summary>The aura moves while the listening and working cards show, a box with the keyboard blinks its caret, a screenshot's flash fades, and an icon on a hovered button moves.</summary>
     bool VoiceTurning => voice is not null && voiceView is not null && ctl.State == NotchState.Rest
-        && ((animations && voice.Animating) || voice.Ui.TakesKeys || voice.Ui.Flash > 0.001);
+        && ((animations && voice.Animating) || voice.Ui.TakesKeys || voice.Ui.Flash > 0.001 || voice.Ui.Motions.Moving);
 
     /// <summary>One frame: the aura's picture, the flash, the caret's blink.</summary>
     void VoiceFrame()

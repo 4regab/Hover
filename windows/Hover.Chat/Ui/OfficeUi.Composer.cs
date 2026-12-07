@@ -46,7 +46,7 @@ public sealed partial class OfficeUi
         var bx2 = cx;
         var attach = new Rect4(bx2, cy + 1, 28, 28);
         if (Over(attach)) pen.Box(attach, 7, Rgba.Of(0xffffff, 0.08));
-        pen.Icon(Glyphs.Plus, attach.X + 6, attach.Y + 6, 16, Over(attach) ? Pen.Ink : Pen.Faint);
+        pen.Icon(Glyphs.Plus, attach.X + 6, attach.Y + 6, 16, Over(attach) ? Pen.Ink : Pen.Faint, hot: Over(attach));
         Add(attach, "attachReply");
         bx2 += 28 + 4;
         if (s.Folder.Length > 0)
@@ -58,7 +58,7 @@ public sealed partial class OfficeUi
             var fhov = Over(fr);
             if (fhov) pen.Box(fr, 8, Rgba.Of(0xffffff, 0.043));
             var fcol = fhov ? Rgba.Of(0xf6f2ff, 0.8) : Pen.Dim;
-            pen.Icon(Glyphs.Folder, bx2 + 9, cy + 1 + 7.5f, 13, fcol);
+            pen.Icon(Glyphs.Folder, bx2 + 9, cy + 1 + 7.5f, 13, fcol, hot: fhov);
             pen.Text(name, bx2 + 9 + 13 + 6, cy + 1 + (28 - pen.LineHeight(fl)) / 2, fl with { Color = fcol }, Math.Max(fw - 9 - 13 - 6 - 9, 0));
             Add(fr, "folderChip");
             bx2 += fw + 4;
@@ -71,7 +71,7 @@ public sealed partial class OfficeUi
         var ghov = Over(gr) && enabled;
         pen.Box(gr, 15, !enabled ? Rgba.Of(0xffffff, 0.07) : ghov ? Rgba.Of(0xffffff) : Pen.Ink);
         if (stop) pen.Box(gx + (30 - 11) / 2, cy + (30 - 11) / 2, 11, 11, 2.5f, Rgba.Of(0x000000));
-        else pen.Icon(Glyphs.Send, gx + 7, cy + 7, 16, enabled ? Rgba.Of(0x0c0b0e) : Rgba.Of(0xf6f2ff, 0.28), 2.4f);
+        else pen.Icon(Glyphs.Send, gx + 7, cy + 7, 16, enabled ? Rgba.Of(0x0c0b0e) : Rgba.Of(0xf6f2ff, 0.28), 2.4f, hot: ghov);
         Add(gr, enabled ? (stop ? "pause" : "send") : "sendOff");
         var rx = gx - 4;
         if (ToolOf(s.Tool) is { } tool)
@@ -88,7 +88,7 @@ public sealed partial class OfficeUi
                 if (mhov) pen.Box(mr, 8, Rgba.Of(0xffffff, 0.043));
                 var mcol = mhov ? Pen.Ink : Pen.Dim;
                 pen.Text(label, rx + 9, cy + 1 + (28 - pen.LineHeight(mf)) / 2, mf with { Color = mcol }, Math.Max(mw - 9 - 9 - 6 - 13, 0));
-                pen.Icon(Glyphs.Chevron, rx + mw - 9 - 13, cy + 1 + (28 - 13) / 2f, 13, mcol);
+                pen.Icon(Glyphs.Chevron, rx + mw - 9 - 13, cy + 1 + (28 - 13) / 2f, 13, mcol, hot: Over(mr));
                 Add(mr, "modelPill");
                 rx -= 4;
             }

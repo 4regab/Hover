@@ -42,6 +42,8 @@ public sealed partial class SettingsUi
         if (width <= 0) width = pw;
         var hover = p.Enabled && Hot(kind, id, n);
         var held = p.Enabled && Down(kind, id, n);
+        // A button with a chevron moves only the chevron.
+        var lit = p.Enabled && Lit(kind, id, n);
         Opacity(p.Enabled ? 1 : 0.35f, () =>
         {
             Box(x, y, width, ph, Math.Min(ph, width) / 2, p.Bg);
@@ -52,14 +54,14 @@ public sealed partial class SettingsUi
             if (p.Icon != "")
             {
                 var size = p.FontSize - 1;
-                Icon(p.Icon, cx, y + (ph - size) / 2 + 1, size, p.Fg);
+                Icon(p.Icon, cx, y + (ph - size) / 2 + 1, size, p.Fg, hot: lit && !p.Chevron);
                 cx += size + 6;
             }
             var look = PillFont(p) with { Color = p.Fg };
             var tw = pen.Width(p.Text, look);
             if (p.Text.Length > 0) pen.TextIn(p.Text, new Rect4(cx, y, tw + 2, ph), look, left: true);
             cx += tw + 6;
-            if (p.Chevron) Icon("chevron-down", cx, y + (ph - 11) / 2, 11, Dim);
+            if (p.Chevron) Icon("chevron-down", cx, y + (ph - 11) / 2, 11, Dim, hot: lit);
         });
         if (p.Enabled) Add(new Rect4(x, y, width, ph), kind, id, n, s);
         return (width, ph);
@@ -206,9 +208,9 @@ public sealed partial class SettingsUi
         _ => Rgba.Of(0xff375f),
     };
 
-    void DrawTile(float x, float y, string icon, Tint tint)
+    void DrawTile(float x, float y, string icon, Tint tint, bool hot = false)
     {
         Box(x, y, 24, 24, 7, TintColor(tint));
-        Icon(icon, x + 5, y + 5, 14, White);
+        Icon(icon, x + 5, y + 5, 14, White, hot: hot);
     }
 }

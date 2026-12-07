@@ -53,6 +53,9 @@ public sealed class App : Application, IXamlMetadataProvider
     {
         this.launch = launch;
         this.dataDir = dataDir;
+        // Icons on hovered buttons move only while Windows' Animation effects are on (read each frame one moves, so a change applies at once).
+        // Pictures keep every icon at rest: what they show must not depend on when the frame fell.
+        IconMotions.Allowed = launch.ShotsDirectory is null ? NotchHost.AnimationsOn : () => false;
         UnhandledException += (_, e) =>
         {
             HostLog.Line($"unhandled — {e.Exception}");
