@@ -69,6 +69,8 @@ type NotchPlat interface {
 	Signature() string
 	Cursor() (int, int)
 	Buttons() bool
+	// CtrlHeld: Ctrl is down, which keeps the hover from opening the notch.
+	CtrlHeld() bool
 	Place(notch.Rect)
 	Raise()
 	// SetAcceptsKeys: the open office needs the keyboard; the resting notch must never take it.

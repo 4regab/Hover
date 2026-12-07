@@ -153,6 +153,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !notch.expanded {
             notch.hovered = inside
             guard inside else { hoverSince = nil; return }
+            // Ctrl held restarts the dwell, so a browser tab under the notch can be reached; the office comes after Ctrl is let go and the pointer rests (as on Windows).
+            if NSEvent.modifierFlags.contains(.control) { notch.hovered = false; hoverSince = nil; return }
             let since = hoverSince ?? Date(); hoverSince = since
             // A short dwell, so a pointer crossing the menu bar doesn't open the office.
             // A question waiting keeps the island (as on Windows): Review opens it.
