@@ -75,9 +75,14 @@ func Start() *Hover {
 	agents.DiscordStart(me.Settings, me.Sessions)
 	removeOldService()
 	// What each tool offers (its models) is read now, one tool after the other, so the
-	// settings pages and menus have it before any task has run.
+	// settings pages and menus have it before any task has run. A tool whose offers are
+	// already saved isn't started for it: its first task reports them again, and "Check
+	// again" reads them fresh.
 	go func() {
 		for _, h := range hosts {
+			if len(settings.AgentOffers(h.Tool())) > 0 {
+				continue
+			}
 			h.Discover(false)
 		}
 	}()
