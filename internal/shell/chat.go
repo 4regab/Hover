@@ -118,8 +118,8 @@ var (
 
 // chatFonts are the thread's fonts: the system's and Pixelify Sans. Made once.
 // The first scan reads every installed font and can take seconds; later starts
-// use the index in the platform cache directory. shell.New starts it so that
-// overlaps the window coming up.
+// use the index in the platform cache directory. warmFonts starts it when an office is
+// first in view, so that overlaps the office coming up.
 func chatFonts() *text.Fonts {
 	fontsOnce.Do(func() {
 		f := text.NewFonts()
@@ -129,6 +129,12 @@ func chatFonts() *text.Fonts {
 	})
 	return theFonts
 }
+
+var warmOnce sync.Once
+
+// warmFonts starts the scan the first time an office is in view, not at launch: the notch at
+// rest never draws a chat. A chat that opens before the scan ends waits on chatFonts's once.
+func warmFonts() { warmOnce.Do(func() { go chatFonts() }) }
 
 func (s *Shell) thumbScale() float32 {
 	if s.pg().target == 1 && s.dwin != nil {

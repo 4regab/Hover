@@ -364,8 +364,13 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
             w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.collectionBehavior.insert(.fullScreenPrimary)
             w.minSize = CGSize(width: 900, height: 600)
             w.title = "Hover — Agent Office"; w.isReleasedWhenClosed = false; w.delegate = self; w.center()
+            dashboard = w
+        }
+        // The window stays (its place and size); its page is let go when it closes (windowWillClose) and made again here,
+        // from the latest state.
+        if dashboardOffice == nil, let w = dashboard {
             let view = Office(resources: resources, dataFolder: dataFolder, dashboard: true); view.message = { [weak self] m in self?.handle(m) }
-            w.contentView = view.web; dashboardOffice = view; dashboard = w
+            w.contentView = view.web; dashboardOffice = view
             if let latest { view.deliver(latest) }
         }
         if let restore { dashboardOffice?.later(restore) }
@@ -374,6 +379,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         if let web = dashboardOffice?.web { browsers.detach(from: web); spaceViewers.detach(from: web) }
         dashboardOffice?.deliver(["type": "visible", "on": false])
+        // A closed window kept its WebGL scene and web process. The page's script handler holds the page, so it is removed
+        // for the page to be freed.
+        dashboardOffice?.web.configuration.userContentController.removeScriptMessageHandler(forName: "hover")
+        dashboard?.contentView = nil
+        dashboardOffice = nil
     }
     @objc func showSettings() { presentSettings(nil) }
     func presentSettings(_ page: SettingsModel.Page?) {

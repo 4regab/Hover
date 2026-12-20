@@ -87,7 +87,7 @@ public sealed class OfficeHost : IDisposable
     readonly OfficeModel model;
     readonly OfficeController ctl;
     readonly OfficeStore store;
-    readonly DispatcherQueueTimer frameTimer, slowTimer;
+    readonly DispatcherQueueTimer frameTimer, slowTimer, releaseTimer;
     readonly Stopwatch clock = Stopwatch.StartNew();
     readonly DirectWriteText? text;
     OfficeRenderer? renderer;
@@ -95,6 +95,8 @@ public sealed class OfficeHost : IDisposable
     DateTime nextErrorLog = DateTime.MinValue;
     bool disposed;
     bool settled;
+    // The last backend state that came while the office was hidden: only the latest matters, and it is applied when the office is shown.
+    List<SessionInput>? hiddenState;
 
     // The notch.
     NotchSlot? slot;
@@ -153,7 +155,12 @@ public sealed class OfficeHost : IDisposable
         slowTimer.Interval = TimeSpan.FromMilliseconds(400);
         slowTimer.IsRepeating = true;
         slowTimer.Tick += (_, _) => Guard("watch", Watch);
-        slowTimer.Start();
+        // Started by Retarget when something shows the office, and by AttachDashboard: nothing needs watching before either.
+        // Hidden for 30 s, the graphics device and everything on it go (the Go office drops its device the same way).
+        releaseTimer = queue.CreateTimer();
+        releaseTimer.Interval = TimeSpan.FromSeconds(30);
+        releaseTimer.IsRepeating = false;
+        releaseTimer.Tick += (_, _) => Guard("release", ReleaseRenderer);
 
         backend.Event += OnBackend;
         Current = this;
@@ -299,7 +306,10 @@ public sealed class OfficeHost : IDisposable
         var sessions = OfficeStateMap.Read(state);
         queue.TryEnqueue(() => Guard("state", () =>
         {
-            if (!disposed) ctl.State(sessions);
+            if (disposed) return;
+            // Nothing is shown to move: keep the latest and apply it in Retarget when the office is shown.
+            if (Target == OfficeTarget.None) hiddenState = sessions;
+            else ctl.State(sessions);
         }));
     }
 
@@ -597,6 +607,7 @@ public sealed class OfficeHost : IDisposable
             }
         });
         area.Child = host;
+        if (!slowTimer.IsRunning) slowTimer.Start();
         Retarget();
     }
 
@@ -670,11 +681,22 @@ public sealed class OfficeHost : IDisposable
         if (next == OfficeTarget.None)
         {
             frameTimer.Stop();
+            // The app window coming back (shown again, restored) has no event: the watch is how that is seen once it exists.
+            if (panel is null) slowTimer.Stop();
+            releaseTimer.Start();
             ctl.Pointer(0, 0, false);
             ctl.Cancel();
             return;
         }
+        releaseTimer.Stop();
+        if (!slowTimer.IsRunning) slowTimer.Start();
         if (next == OfficeTarget.Dashboard) DashboardResize();
+        // What came while hidden: the bots that arrived sit at their desks, as there was nobody to see them walk in.
+        if (hiddenState is { } arrived)
+        {
+            hiddenState = null;
+            ctl.State(arrived, seated: true);
+        }
         model.Poke();
         if (!frameTimer.IsRunning) frameTimer.Start();
         if (next == OfficeTarget.Dashboard) DrawDashboard(scene: true);
@@ -710,6 +732,16 @@ public sealed class OfficeHost : IDisposable
             LoseRenderer();
             model.Poke();
         }
+    }
+
+    /// <summary>Hidden for 30 s: lets the graphics device go as a lost one does. The model stays (sessions, camera); the next draw makes the device again.</summary>
+    void ReleaseRenderer()
+    {
+        if (disposed || Target != OfficeTarget.None || renderer is null) return;
+        HostLog.Line("office: hidden for 30 s; letting go of the graphics device");
+        LoseRenderer();
+        // Not a failure: the next show makes the device at once.
+        nextRendererTry = DateTime.MinValue;
     }
 
     OfficeRenderer? EnsureRenderer()
@@ -842,6 +874,7 @@ public sealed class OfficeHost : IDisposable
         backend.Event -= OnBackend;
         frameTimer.Stop();
         slowTimer.Stop();
+        releaseTimer.Stop();
         DropNotch();
         DropDashboard();
         renderer?.Dispose();

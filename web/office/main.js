@@ -1231,7 +1231,7 @@ addEventListener('keydown', e => {
 });
 
 const clockOf = t0 => { const n = Math.max(0, Math.floor((Date.now() - t0) / 1000)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
-setInterval(() => { for (const lt of document.querySelectorAll('#thread .sum .tm, #deskMenu .tm')) lt.textContent = clockOf(+lt.dataset.t0); }, 1000);
+setInterval(() => { if (paused) return; for (const lt of document.querySelectorAll('#thread .sum .tm, #deskMenu .tm')) lt.textContent = clockOf(+lt.dataset.t0); }, 1000);
 function openSession(id) {
   closePanel(true); fold();
   viewing = null; sel = id; drawerOpen = true; view.classList.add('open'); $('#drawer').classList.add('open'); $('#drawer').setAttribute('aria-hidden', 'false');
@@ -2332,7 +2332,7 @@ host?.addEventListener('message', e => {
   if (m.type === 'state') fromHost(m);
   else if (m.type === 'toast') toast(m.text);
   else if (m.type === 'transcript') showTranscript(m.session);
-  else if (m.type === 'visible') { paused = !m.on; beats.follow(m.on); screenPulse(); }
+  else if (m.type === 'visible') { paused = !m.on; if (m.on) wake(); beats.follow(m.on); screenPulse(); }
   else if (m.type === 'desk') onDesk(m);
   else if (m.type === 'screen') onScreen(m);
   else if (m.type === 'agentBrowser') onAgentBrowser(m);
@@ -2402,10 +2402,13 @@ for (const e of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'resize', 'me
 host?.addEventListener('message', poke);
 const v3 = new THREE.Vector3();
 const FOCUS = { board: [X0 + 1.2, 2.1, -0.7, 2.6], tv: [5.2, 1.6, Z0 + 1.6, 1.35], history: [X0 + 1.4, 1.4, -3.5, 1.35] };
+// The loop stops while paused (nothing re-arms it, so a hidden page costs no wakeups) and wake() starts it again.
+let looping = true;
+function wake() { if (looping) return; looping = true; prev = performance.now(); requestAnimationFrame(frame); }
 function frame(now) {
-  requestAnimationFrame(frame);
   // Hover says when the page is out of sight; nothing is drawn until it's back.
-  if (paused) { prev = now; return; }
+  if (paused) { looping = false; return; }
+  requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - prev) / 1000 || 0); prev = now; acc += dt;
   // 30 fps while something happens (a bot walks or works, the camera moves, the
   // pointer is about); otherwise the room only idles, at 10 fps, or not at all when

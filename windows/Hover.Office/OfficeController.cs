@@ -36,10 +36,10 @@ public sealed class OfficeController(OfficeModel model, Func<int>? hourNow = nul
 
     // ---- what the app tells the office -----------------------------------------------------
 
-    public void State(IReadOnlyList<SessionInput> sessions)
+    public void State(IReadOnlyList<SessionInput> sessions, bool seated = false)
     {
         Model.Poke();
-        Model.State(sessions);
+        Model.State(sessions, seated);
     }
 
     public void Resize(double w, double h)
