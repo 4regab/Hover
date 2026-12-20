@@ -19,7 +19,7 @@ type Bot struct {
 }
 
 // Bots is main.js BOTS: the six bots' names and colours, by `bot` index.
-var Bots = [6]Bot{{"Pip", C(0x9b, 0x6b, 0xff, 255)}, {"Juno", C(0x2f, 0xc9, 0xb0, 255)}, {"Moss", C(0xff, 0x9a, 0x4a, 255)},
+var Bots = [6]Bot{{"Andrej", C(0x9b, 0x6b, 0xff, 255)}, {"Vlad", C(0x2f, 0xc9, 0xb0, 255)}, {"Moss", C(0xff, 0x9a, 0x4a, 255)},
 	{"Nova", C(0xff, 0x6f, 0xae, 255)}, {"Ada", C(0x5a, 0xa8, 0xff, 255)}, {"Rue", C(0xb4, 0xe0, 0x4a, 255)}}
 
 // round is JavaScript's Math.round and Rust's f64::round for the values here: half away from zero.

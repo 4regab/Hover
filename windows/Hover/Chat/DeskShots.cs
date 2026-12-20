@@ -58,7 +58,7 @@ static class DeskShots
     }
 
 
-    /// <summary>The session as another desk of the office: its id, its seat and its bot (Pip, Juno…).</summary>
+    /// <summary>The session as another desk of the office: its id, its seat and its bot (Andrej, Vlad…).</summary>
     static SessionInfo At(this SessionInfo s, int id, int seat, int bot)
         => s with { Id = id, Key = id.ToString("x").PadRight(32, 'c'), Seat = seat, Bot = bot };
 
@@ -154,9 +154,9 @@ static class DeskShots
             Fixtures(ui, s, more);
             Seat(core, [s, .. more]);
         }
-        // Two desks, the same in every picture so that the office seats them once: Juno's run that is done (session 1, the panel's
-        // desk) and Pip's, which works, asks or has a question (session 2).
-        SessionInfo[] Pair(SessionInfo pip) => [Done().At(1, 0, 1), pip.At(2, 1, 0)];
+        // Two desks, the same in every picture so that the office seats them once: Vlad's run that is done (session 1, the panel's
+        // desk) and Andrej's, which works, asks or has a question (session 2).
+        SessionInfo[] Pair(SessionInfo andrej) => [Done().At(1, 0, 1), andrej.At(2, 1, 0)];
 
         // The office alone, with the helpers out, and the tip over a bot and over a desk.
         await Pic(core, dir, "desk-helpers", 1320, 520, () => { var p = Pair(Busy()); Reset(p[0], p[1]); });
@@ -195,7 +195,7 @@ static class DeskShots
 
         // The panel's tabs, in an office of 1320 x 520, on the finished desk.
         const int tw = 1320, th = 520;
-        // The panel is on the finished desk (Juno's); Pip's run works at the next desk.
+        // The panel is on the finished desk (Vlad's); Andrej's run works at the next desk.
         void Desks() { var p = Pair(Busy()); Reset(p[0], p[1]); }
         void Tab(string tab) { Desks(); ui.OpenDeskPanel(1, tab); OfficeHost.Current?.RunForShot(12); }
         Term(ui);

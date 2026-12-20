@@ -722,7 +722,7 @@ private struct VoicePage: View {
                 Toggle("Glow around the screen while listening", isOn: Binding(get: { model.voiceGlow }, set: { model.setVoice(glow: $0) }))
                 Toggle("Play sounds", isOn: Binding(get: { model.voiceSounds }, set: { model.setVoice(sounds: $0) }))
             } header: { Text("Voice tasks") } footer: {
-                Text("Start “Ask Codex to…” or “Cursor, …” to pick another agent, or a bot’s name (“Pip, …”) to reply to it. The card also has a menu for both.")
+                Text("Start “Ask Codex to…” or “Cursor, …” to pick another agent, or a bot’s name (“Vlad, …”) to reply to it. The card also has a menu for both.")
                     .foregroundStyle(.secondary)
             }
             Section {

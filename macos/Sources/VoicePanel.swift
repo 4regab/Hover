@@ -94,11 +94,13 @@ final class VoiceModel: ObservableObject {
 // MARK: Routing
 
 enum VoiceRoute {
-    static let bots = ["Pip", "Juno", "Moss", "Nova", "Ada", "Rue"]
+    static let bots = ["Andrej", "Vlad", "Moss", "Nova", "Ada", "Rue"]
+    // Speech models spell Andrej as these.
+    private static let heard = ["Andrej": "andrej|andrei|andrey|andre|andray"]
     // Kiro is a new word to the speech models, which hear it as these.
     private static let tools: [(String, String)] = [("open ?code", "opencode"), ("kiro|kyro|keiro|keyro|kero|piro|pyro|kira", "kiro"), ("codex|codecs", "codex"), ("cursor", "cursor"), ("claude( code)?|cloud code", "claude"), ("anti ?gravity|agy", "agy")]
 
-    /// A leading "Ask Codex to …", "Codex, …" or "Tell Pip …" picks the agent, and comes off the task.
+    /// A leading "Ask Codex to …", "Codex, …" or "Tell Vlad …" picks the agent, and comes off the task.
     static func agent(in text: String, sessions: [VoiceSession]) -> (String, VoiceTarget?) {
         let lead = #"^\s*(?:(?:hey|ok|okay)[,\s]+)?(?:(?:ask|tell|have|get|use|with)\s+)?"#
         let tail = #"\b[,:]?\s*(?:to\s+|and\s+)?"#
@@ -108,7 +110,7 @@ enum VoiceRoute {
             }
         }
         for s in sessions where !s.bot.isEmpty {
-            if let r = text.range(of: lead + "(" + NSRegularExpression.escapedPattern(for: s.bot) + ")" + tail, options: [.regularExpression, .caseInsensitive]) {
+            if let r = text.range(of: lead + "(" + (heard[s.bot] ?? NSRegularExpression.escapedPattern(for: s.bot)) + ")" + tail, options: [.regularExpression, .caseInsensitive]) {
                 return (tidy(String(text[r.upperBound...])), .reply(s.id))
             }
         }

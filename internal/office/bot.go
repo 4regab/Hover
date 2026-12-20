@@ -10,7 +10,7 @@ type BotDef struct {
 	Color uint32
 }
 
-var Bots = [6]BotDef{{"Pip", 0x9b6bff}, {"Juno", 0x2fc9b0}, {"Moss", 0xff9a4a}, {"Nova", 0xff6fae}, {"Ada", 0x5aa8ff}, {"Rue", 0xb4e04a}}
+var Bots = [6]BotDef{{"Andrej", 0x9b6bff}, {"Vlad", 0x2fc9b0}, {"Moss", 0xff9a4a}, {"Nova", 0xff6fae}, {"Ada", 0x5aa8ff}, {"Rue", 0xb4e04a}}
 
 // Stage is how far a session has got. StageWaiting is the agent asking the user first
 // (its hand up, the bulb blinking amber).
