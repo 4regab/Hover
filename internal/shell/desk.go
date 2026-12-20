@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"math"
 	"os"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -24,8 +25,8 @@ import (
 // internal/ui draws it, and every ask of it comes back as an act "desk:...".
 
 // tabIDs are the surfaces in the order of agents.Surfaces; tabOrder the order of the tabs.
-var tabIDs = [8]string{"browser", "terminal", "files", "diff", "pr", "linked", "agents", "screen"}
-var tabOrder = [...]string{"terminal", "files", "diff", "pr", "linked", "agents", "browser", "screen"}
+var tabIDs = [9]string{"browser", "terminal", "files", "diff", "pr", "issues", "linked", "agents", "screen"}
+var tabOrder = [...]string{"terminal", "files", "diff", "pr", "issues", "linked", "agents", "browser", "screen"}
 
 // cloudNote is why a Kiro Web session's Terminal and Files are grey (its Diff and Pull request work).
 const cloudNote = "This session runs in Kiro’s cloud, not on this computer."
@@ -120,6 +121,9 @@ type deskState struct {
 	editors      []agents.FoundEditor
 	editorsKnown bool
 	reset        int
+	// issueAt is when a task was last started from an issue: a second click while it starts
+	// would start another.
+	issueAt time.Time
 	// What the UI's fields hold now (the Desk global's in-out properties).
 	cDraft, fText, openMenuOpen string
 	// shotProps lets the pictures change what the panel is handed (the GitHub CLI's sign-in,
@@ -138,7 +142,7 @@ func period(what string) time.Duration {
 		return 4000 * time.Millisecond
 	case "diff":
 		return 2500 * time.Millisecond
-	case "pr", "linked":
+	case "pr", "linked", "issues":
 		return 30000 * time.Millisecond
 	case "probe":
 		return 4000 * time.Millisecond
@@ -546,7 +550,7 @@ func (s *Shell) deskFetch(force bool) {
 	switch {
 	case tab == "files" && pr.hasFile:
 		what = "file"
-	case tab == "files", tab == "diff", tab == "pr", tab == "linked":
+	case tab == "files", tab == "diff", tab == "pr", tab == "linked", tab == "issues":
 		what = tab
 	}
 	if what != "" && due(what) {
@@ -591,6 +595,8 @@ func (s *Shell) deskAsk(id int32, what string, _ bool) {
 			got = desk.Diff(&snap)
 		case "pr":
 			got = desk.Pr(&snap)
+		case "issues":
+			got = desk.Issues(&snap)
 		default:
 			got = desk.Linked(&snap)
 		}
@@ -1012,6 +1018,19 @@ func (s *Shell) deskBody(id int32, tab int, sess *agents.KiroSession, snap *agen
 			return emptyLaid("linked", "No linked pull requests", "Pull requests this session mentions show here.")
 		}
 		return app.LaidOf(app.LinkedRows(&l), nil)
+	case "issues":
+		x, ok := s.deskGot(id, "issues").(agents.DeskIssues)
+		if !ok {
+			return app.Laid{Loading: true}
+		}
+		switch x.Kind {
+		case agents.PrSetup:
+			// gh's setup, with its buttons, is the Pull request tab's.
+			return emptyLaid("issues", "GitHub CLI", x.Message+" Set it up in the Pull request tab.")
+		case agents.PrError:
+			return emptyLaid("issues", "Couldn’t read that", x.Message)
+		}
+		return app.LaidOf(app.IssueRows(&x), nil)
 	case "agents":
 		sa := agents.SubagentsOf(snap)
 		// Hover's own helpers (orch.rs) come first: the tasks this one asked other agents to do.
@@ -1447,6 +1466,45 @@ func (s *Shell) deskOpenRelative(url string) {
 // MARK: Clicks in the panel
 
 // deskAct is a row's act.
+// deskIssueTask is a click on an open issue: a new task in this desk's folder, with this desk's
+// agent and the prompt agents.DeskIssue.Prompt gives (the agent reads the issue itself with gh).
+func (s *Shell) deskIssueTask(id int32, arg string) {
+	d := &s.desk
+	sess, ok := s.Hover.Sessions.Get(id)
+	n, err := strconv.ParseUint(arg, 10, 32)
+	x, got := s.deskGot(id, "issues").(agents.DeskIssues)
+	if !ok || err != nil || !got || sess.Cloud != nil || sess.Folder == "" {
+		return
+	}
+	if time.Since(d.issueAt) < 3*time.Second {
+		return
+	}
+	for _, i := range x.Issues {
+		if uint64(i.Number) != n {
+			continue
+		}
+		if ok, hint := toolReady(sess.Tool); !ok {
+			s.Toast(hint)
+			return
+		}
+		if !s.Hover.Sessions.CanStart() {
+			s.Toast("3 tasks are running. Start another when one is done.")
+			return
+		}
+		// The tool's own access setting, as the new-task box starts with.
+		acc := agents.ToolAccess(s.Hover.Settings, sess.Tool)
+		if _, ok := s.Hover.Sessions.StartBound(sess.Tool, sess.Folder, i.Prompt(), nil, &acc, nil, core.SessionExt{}); !ok {
+			s.Toast("All six desks are busy. Stop or remove a session first.")
+			return
+		}
+		d.issueAt = time.Now()
+		s.Toast("Started a task for issue #" + arg + ".")
+		s.officeChanged()
+		s.invalidateAll()
+		return
+	}
+}
+
 func (s *Shell) deskAct(act string) {
 	d := &s.desk
 	if !d.hasPanel {
@@ -1504,6 +1562,9 @@ func (s *Shell) deskAct(act string) {
 		}
 	case "chip-diff":
 		s.deskAttach(id, kind, arg)
+		return
+	case "issue":
+		s.deskIssueTask(id, arg)
 		return
 	case "gopr":
 		for i, t := range tabIDs {

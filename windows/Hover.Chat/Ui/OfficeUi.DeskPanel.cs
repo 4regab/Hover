@@ -124,6 +124,15 @@ public sealed partial class OfficeUi
                     if (pr["error"].Has && !pr["setup"].Has && !pr["none"].Has) return Laid.Nothing("pr", "No pull request", pr["error"].Str());
                     return new Laid([]);
                 }
+            case "issues":
+                {
+                    var x = Got(id, "issues");
+                    if (!x.Has) return Laid.Wait;
+                    // gh's setup, with its buttons, is the Pull request tab's.
+                    if (x["setup"].Has) return Laid.Nothing("issues", "GitHub CLI", x["error"].Str() + " Set it up in the Pull request tab.");
+                    if (x["error"].Has) return Laid.Nothing("issues", "Couldn’t read that", x["error"].Str());
+                    return DeskRows.IssueRows(x);
+                }
             case "agents":
                 {
                     var a = Got(id, "agents");

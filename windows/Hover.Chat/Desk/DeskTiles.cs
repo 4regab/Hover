@@ -2,12 +2,12 @@ using Hover.Host.Protocol;
 
 namespace Hover.Chat.Desk;
 
-/// <summary>A tile of the desk card, and a tab of its panel: one of the six surfaces.</summary>
+/// <summary>A tile of the desk card, and a tab of its panel: one of the seven surfaces.</summary>
 public sealed record DeskTile(string Id, string Title, bool Enabled, string Reason, string Detail, int Badge = 0);
 
 /// <summary>
 /// The desk card's tiles (internal/agents/desk.go TilesOf, desk.js's availability and tileDetail): which
-/// of the six surfaces a session has, why one is grey, and the line under it.
+/// of the seven surfaces a session has, why one is grey, and the line under it.
 /// </summary>
 public static class DeskTiles
 {
@@ -15,11 +15,11 @@ public static class DeskTiles
     public static readonly (string Id, string Title)[] Surfaces =
     [
         ("browser", "Browser"), ("terminal", "Terminal"), ("files", "Files"), ("diff", "Diff"),
-        ("pr", "Pull request"), ("agents", "Agents"),
+        ("pr", "Pull request"), ("issues", "Issues"), ("agents", "Agents"),
     ];
 
     /// <summary>The panel's tabs in the order it shows them.</summary>
-    public static readonly string[] TabOrder = ["terminal", "files", "diff", "pr", "agents", "browser"];
+    public static readonly string[] TabOrder = ["terminal", "files", "diff", "pr", "issues", "agents", "browser"];
 
     public const string AgentBrowserNote = "Agent browser needs macOS.";
 
@@ -31,7 +31,7 @@ public static class DeskTiles
     static string N(long k, string one, string many) => DeskRows.Num(k) + " " + (k == 1 ? one : many);
 
     /// <summary>
-    /// The six tiles. <paramref name="probe"/> is empty until the probe is back: the tiles then say what the
+    /// The seven tiles. <paramref name="probe"/> is empty until the probe is back: the tiles then say what the
     /// session's own steps do.
     /// </summary>
     public static List<DeskTile> Of(Jv probe, SessionInfo s, string? browserUrl, int pages)
@@ -71,6 +71,11 @@ public static class DeskTiles
                     // Open even without one: the panel sets up gh, or opens a pull request.
                     enabled = cloud || !p || git;
                     reason = !p ? wait : "Not a Git repository.";
+                    break;
+                case "issues":
+                    // gh runs in the session's folder: a Kiro Web session's isn't its repository.
+                    enabled = !cloud && (!p || git);
+                    reason = cloud ? DeskRows.CloudNote : !p ? wait : "Not a Git repository.";
                     break;
                 case "agents":
                     enabled = agents > 0;
@@ -115,6 +120,9 @@ public static class DeskTiles
                     else if (!probe["gh"].Bool()) detail = "Set up GitHub";
                     else if (!probe["ghAuth"].Bool()) detail = "Sign in";
                     else detail = cloud ? "None yet" : "Open one";
+                    break;
+                case "issues":
+                    detail = "Issues and PRs";
                     break;
                 case "agents":
                     detail = running > 0 ? DeskRows.Num(running) + " working" : agents > 0 ? N(agents, "subagent", "subagents") : "None yet";

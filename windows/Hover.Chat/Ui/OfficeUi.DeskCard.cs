@@ -6,7 +6,7 @@ namespace Hover.Chat.Ui;
 public sealed partial class OfficeUi
 {
     // The desk card (office.slint's DeskCard, internal/ui/deskcard.go): who works here and on what, what it does now (its
-    // last steps, the question it waits on, or the answer it gave), its six surfaces as tiles, a reply box and the chat.
+    // last steps, the question it waits on, or the answer it gave), its seven surfaces as tiles, a reply box and the chat.
 
     const float CardMaxW = 408;
     const int AnswerLines = 4;
@@ -124,7 +124,12 @@ public sealed partial class OfficeUi
         return (kept, last.Top + last.Height);
     }
 
-    float TilesHeight(bool tight) => 2 * (tight ? 26 : 36) + 4;
+    /// <summary>The tiles' height: their rows of three (36 high, 26 in a short office) and the gaps between.</summary>
+    float TilesHeight(int tiles, bool tight)
+    {
+        var rows = (tiles + 2) / 3;
+        return rows * (tight ? 26 : 36) + (rows - 1) * 4;
+    }
 
     /// <summary>The card: measured when <paramref name="dry"/>, else drawn at (x, y). Returns its height.</summary>
     float PaintDeskCard(SessionInfo s, float x, float y, float maxW, float maxH, bool dry)
@@ -192,7 +197,7 @@ public sealed partial class OfficeUi
         var tw = w - 12 - 20 - 6;
         var ih = box.Text.Length == 0 ? pen.LineHeight(f125) : pen.HeightWhenWrapped(box.Text, tw, f125);
         var input = Math.Max(28, Math.Min(96, Math.Max(ih, pen.LineHeight(f125)) + 6)) + 6;
-        var rest = 2 * 6 + hd + TilesHeight(tight) + input + 28 + 4 * 5;
+        var rest = 2 * 6 + hd + TilesHeight(tiles.Count, tight) + input + 28 + 4 * 5;
         var nowCap = Math.Max(56, Math.Min(104, maxH - rest));
         var h = Math.Min(rest + Math.Min(nowH, nowCap), maxH);
         if (dry) return h;
@@ -402,7 +407,7 @@ public sealed partial class OfficeUi
             if (!tight) pen.Text(detail, tix, ry + 15 + 1, Pen.F(11, 500, Rgba.Of(0xececf0, 0.45)), Math.Max(tlw - 12, 0));
             Add(tr, "cardTile", i, t.Id);
         }
-        cy += TilesHeight(tight) + 5;
+        cy += TilesHeight(tiles.Count, tight) + 5;
 
         // The reply, and the round button that sends it or stops the run.
         pen.Box(ix, cy, iw, input, 13, Rgba.Of(0x1b181f));
