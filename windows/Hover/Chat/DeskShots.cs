@@ -46,6 +46,9 @@ static class DeskShots
 
     const string Create = """{"none":true,"error":"This branch has no pull request yet.","create":{"branch":"main","base":"main","onDefault":true,"suggest":"hover/refresh-skips-clean-views","ahead":0,"changed":3,"title":"Refresh skips views that are clean","body":"`refresh()` now returns early when the view isn't dirty, so the panel stops redrawing on every poll.\n\nChanges: src/refresh.ts, src/view.test.ts.","busy":false}}""";
 
+    // The repository's open issues and pull requests, as the backend's issues panel answers.
+    const string Issues = """{"issues":[{"number":61,"title":"The panel flickers when a refresh finishes","labels":["bug","ui"],"updatedAt":"2026-12-19T10:00:00Z","url":"https://github.com/4regab/Hover/issues/61","author":"arz","prompt":"Work on GitHub issue #61: The panel flickers when a refresh finishes\nhttps://github.com/4regab/Hover/issues/61"},{"number":58,"title":"Show the open issues in the desk card","labels":[],"updatedAt":"2026-12-18T10:00:00Z","url":"https://github.com/4regab/Hover/issues/58","author":"octocat","prompt":"Work on GitHub issue #58: Show the open issues in the desk card\nhttps://github.com/4regab/Hover/issues/58"}],"prs":[{"number":57,"title":"Redraw the panel only when it changed","isDraft":true,"updatedAt":"2026-12-19T09:00:00Z","url":"https://github.com/4regab/Hover/pull/57","author":"arz","head":"feat/refresh"},{"number":55,"title":"Keep the folder path when a task restarts","isDraft":false,"updatedAt":"2026-12-17T09:00:00Z","url":"https://github.com/4regab/Hover/pull/55","author":"octocat","head":"fix/folder-path"}]}""";
+
     static string LongFile()
     {
         var sb = new StringBuilder();
@@ -110,6 +113,7 @@ static class DeskShots
         // Every surface the tabs ask for is answered here: the backend's own answers are not taken (it does not know these sessions), and
         // an ask left open keeps the panels drawing again and again.
         Put(ui, "pr", Create);
+        Put(ui, "issues", Issues);
         Put(ui, "terminal", """{"commands":[{"id":"1","turn":0,"cmd":"cargo build --release -p hover","status":"completed","exit":0,"ms":41000,"out":"Compiling hover v5.0.0\nFinished release [optimized] target(s) in 41s"},{"id":"2","turn":0,"cmd":"npm test","status":"failed","exit":1,"ms":3200,"out":"FAIL src/view.test.ts\n  expected 3, got 2"}]}""");
         Put(ui, "agents", """{"agents":[{"id":"a1","turn":0,"name":"Subagent","task":"Find every caller of refresh()","prompt":"Look for every call to refresh() in the repository.","status":"completed","ms":18000,"out":"Found 4 callers: view.ts, app.ts, tests."},{"id":"a2","turn":0,"name":"Subagent","task":"Check the tests for refresh()","prompt":"Read the tests.","status":"in_progress","ms":null,"out":null}],"running":1}""");
         ui.Accept(new EditorsEvent { Ok = true, Choices = [new EditorChoice { Id = "vscode", Name = "Visual Studio Code", Last = true }, new EditorChoice { Id = "cursor", Name = "Cursor" }, new EditorChoice { Id = "fm", Name = "File Explorer" }] });
@@ -266,9 +270,10 @@ static class DeskShots
         await Pic(core, dir, "desk-tab-pr-create-done", tw, th, () => ui.Accept(new DeskActionEvent { Id = 1, What = "prCreate", Data = J("""{"ok":true,"url":"https://github.com/4regab/Hover/pull/58","steps":[]}""") }));
         await Pic(core, dir, "desk-tab-pr-create-busy", tw, th, () => { ui.Accept(ChatShots.State(Busy().At(1, 1, 1))); Put(ui, "pr", Create.Replace("\"busy\":false", "\"busy\":true")); Frame(tw, th); });
         await Pic(core, dir, "desk-tab-agents", tw, th, () => Tab("agents"));
+        await Pic(core, dir, "desk-tab-issues", tw, th, () => Tab("issues"));
         await Pic(core, dir, "desk-tab-agents-open", tw, th, () => { Frame(tw, th); ui.Click("drow", s: "sa:a2"); ui.Click("drow", s: "sa:a1"); });
         // Every tab at Small, the shortest office (840 x 340).
-        foreach (var tab in new[] { "terminal", "files", "diff", "pr", "agents" })
+        foreach (var tab in new[] { "terminal", "files", "diff", "pr", "issues", "agents" })
             await Pic(core, dir, $"desk-tab-small-{tab}", 840, 340, () => { Tab(tab); if (tab == "terminal") Term(ui); if (tab == "pr") Put(ui, "pr", PrOpen); });
         await Pic(core, dir, "desk-tab-small-pr-description", 840, 340, () => { Tab("pr"); Put(ui, "pr", PrText); });
         await Pic(core, dir, "desk-tab-small-pr-create", 840, 340, () => { Tab("pr"); Put(ui, "pr", Create); });
