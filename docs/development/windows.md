@@ -291,8 +291,8 @@ sends comes through `desk`, `term`, `writeFile`, `editors`, `openIn`, `deskActio
 - **Name tags, bubbles and tips** (`OfficeUi.Tags.cs`, `OfficeUi.Tip.cs`): each bot has its tag standing on the point
   the office gives (`OfficeHost.Tags`): the tool's mark and the bot's name, a bubble with what it says, and a
   click on the tag opens its chat. A question stands on the tag in place of the bubble, and not at all while that
-  desk's card is open (the card shows it). Beside the pointer, a tip says "Chat with Pip" over a bot,
-  "Pip's desk" with what the desk holds over a desk, and a prop's own hint ("Session board"). The bubble's tail
+  desk's card is open (the card shows it). Beside the pointer, a tip says "Chat with Andrej" over a bot,
+  "Andrej's desk" with what the desk holds over a desk, and a prop's own hint ("Session board"). The bubble's tail
   and Go's pixel face for names and hints are not drawn.
 - **Not on Windows, as in Go:** Hover's own helpers (the Helpers switch and the agents' helper rows;
   `agents.OrchMcpSupported()` is false on Windows, `internal/agents/orch.go`; the menu item and the new-task

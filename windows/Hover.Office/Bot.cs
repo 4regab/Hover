@@ -41,7 +41,7 @@ public enum Arrive : byte { None, Sit, Gone }
 public sealed class Bot
 {
     public static readonly BotDef[] Defs =
-        [new("Pip", 0x9b6bff), new("Juno", 0x2fc9b0), new("Moss", 0xff9a4a), new("Nova", 0xff6fae), new("Ada", 0x5aa8ff), new("Rue", 0xb4e04a)];
+        [new("Andrej", 0x9b6bff), new("Vlad", 0x2fc9b0), new("Moss", 0xff9a4a), new("Nova", 0xff6fae), new("Ada", 0x5aa8ff), new("Rue", 0xb4e04a)];
 
     struct Pose { public double Lean, Hx, Hy, Hz, Al, Ar, Sl, Sr, Lx, Ly; }
 

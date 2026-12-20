@@ -355,7 +355,7 @@ func (s *Shell) officeFrame() {
 			p.hint = fullDate()
 		}
 		p.tipX, p.tipY = float32(out.Pointer[0]), float32(out.Pointer[1])
-		// The tip over a bot ("Chat with Juno") or a desk with a session at it: not while a
+		// The tip over a bot ("Chat with Vlad") or a desk with a session at it: not while a
 		// desk card is open, nor over the bot whose chat is open.
 		p.over, p.oname = 0, ""
 		find := func(id int64) (string, [3]uint8, bool) {

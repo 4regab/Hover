@@ -88,16 +88,16 @@ func deskShots2(r *rig, dir string) error {
 	}
 	// The tip over a bot, and over a desk with a session at it.
 	bx, by := at(busy)
-	pip := [3]uint8{0x9b, 0x6b, 0xff}
-	s.DeskTipShot(1, "Pip", pip, bx+30, by+60)
+	andrej := [3]uint8{0x9b, 0x6b, 0xff}
+	s.DeskTipShot(1, "Andrej", andrej, bx+30, by+60)
 	if err := shot("desk-tip-bot.png"); err != nil {
 		return err
 	}
-	s.DeskTipShot(2, "Pip", pip, bx+30, by+60)
+	s.DeskTipShot(2, "Andrej", andrej, bx+30, by+60)
 	if err := shot("desk-tip-desk.png"); err != nil {
 		return err
 	}
-	s.DeskTipShot(0, "", pip, bx+30, by+60)
+	s.DeskTipShot(0, "", andrej, bx+30, by+60)
 	// The card, on the busy desk: its live steps, the helpers out, the eight tiles; on the
 	// finished one; asking; with a question. First at the Large office (desk-card-<state>),
 	// then at every other size Settings offers (desk-card-<size>-<state>): Small is the
