@@ -204,7 +204,7 @@ final class AnalyzerDictation: DictationImpl {
         }
         lastFormat = format
         try await analyzer.prepareToAnalyze(in: format)
-        // The names the router listens for ("Ask Kiro to …", "Tell Pip …"), which the
+        // The names the router listens for ("Ask Kiro to …", "Tell Vlad …"), which the
         // model otherwise hears as other words ("Piro").
         let context = AnalysisContext()
         context.contextualStrings[.general] = ["Kiro", "Codex", "Cursor", "OpenCode", "Claude Code", "Antigravity", "Hover"] + VoiceRoute.bots

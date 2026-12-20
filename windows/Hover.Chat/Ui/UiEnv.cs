@@ -69,7 +69,7 @@ public sealed class UiEnv
 public static class Bots
 {
     public static readonly (string Name, uint Color)[] All =
-        [("Pip", 0x9b6bff), ("Juno", 0x2fc9b0), ("Moss", 0xff9a4a), ("Nova", 0xff6fae), ("Ada", 0x5aa8ff), ("Rue", 0xb4e04a)];
+        [("Andrej", 0x9b6bff), ("Vlad", 0x2fc9b0), ("Moss", 0xff9a4a), ("Nova", 0xff6fae), ("Ada", 0x5aa8ff), ("Rue", 0xb4e04a)];
 
     public static string Name(int bot) => All[((bot % All.Length) + All.Length) % All.Length].Name;
 
