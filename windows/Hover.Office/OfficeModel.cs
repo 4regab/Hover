@@ -303,8 +303,11 @@ public sealed partial class OfficeModel
 
     static int PosMod(int a, int n) => (a % n + n) % n;
 
-    /// <summary>fromHost: sessions added (walking in when new after the first state), updated, retired.</summary>
-    public void State(IReadOnlyList<SessionInput>? list)
+    /// <summary>
+    /// fromHost: sessions added (walking in when new after the first state), updated, retired. With <paramref name="seated"/> the new
+    /// ones sit at their desks without walking in: the state is what came while the office was hidden, and nothing was there to see them arrive.
+    /// </summary>
+    public void State(IReadOnlyList<SessionInput>? list, bool seated = false)
     {
         if (list is null) return;
         var seen = new List<int>();
@@ -376,7 +379,7 @@ public sealed partial class OfficeModel
             var last = turns[0];
             for (var i = turns.Count - 1; i >= 0; i--)
                 if (!turns[i].Queued) { last = turns[i]; break; }
-            var walkIn = !firstState && last.Stage == Stage.Waking;
+            var walkIn = !seated && !firstState && last.Stage == Stage.Waking;
             if (walkIn)
             {
                 b.Place(Layout.Door.X, Layout.Z0 + 0.1, false);

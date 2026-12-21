@@ -18,12 +18,12 @@ import (
 // (web/office's desk.js), over the agents package's desk.go and github.go. Each row has
 // its kind, height and words; the ui package draws them, and only the rows in view.
 
-// DeskTabs are the eight surfaces, as desk.js's SURFACES order them (the card's tiles,
+// DeskTabs are the nine surfaces, as desk.js's SURFACES order them (the card's tiles,
 // and what a tab index counts in).
-var DeskTabs = [8]string{"browser", "terminal", "files", "diff", "pr", "linked", "agents", "screen"}
+var DeskTabs = [9]string{"browser", "terminal", "files", "diff", "pr", "issues", "linked", "agents", "screen"}
 
 // DeskTabOrder is the tabs in the order the panel shows them.
-var DeskTabOrder = [8]string{"terminal", "files", "diff", "pr", "linked", "agents", "browser", "screen"}
+var DeskTabOrder = [9]string{"terminal", "files", "diff", "pr", "issues", "linked", "agents", "browser", "screen"}
 
 // CloudNote is why a Kiro Web session's Terminal and Files are grey (its Diff and Pull
 // request work).
@@ -821,6 +821,45 @@ func LinkedRows(l *agents.DeskLinked) []DRow {
 		}
 		if p.Deletions > 0 {
 			r.Del = "−" + num(int64(p.Deletions))
+		}
+		v = append(v, r)
+	}
+	return v
+}
+
+// IssueRows is Issues: the repository's open issues, then its open pull requests. A pull
+// request opens its page. An issue starts a new task in the session's folder: the shell owns
+// task starts, and takes the "issue:" action with the issue's number.
+func IssueRows(x *agents.DeskIssues) []DRow {
+	var v []DRow
+	if x.Note != "" {
+		v = append(v, faint(x.Note))
+	}
+	v = append(v, drow(24, hSummary).text(fmt.Sprintf("%d open issue%s", len(x.Issues), pick(len(x.Issues) == 1, "", "s"))))
+	if len(x.Issues) == 0 {
+		v = append(v, faint("No open issues."))
+	}
+	for _, i := range x.Issues {
+		r := drow(23, hLinked).text(fmt.Sprintf("#%d %s", i.Number, i.Title)).act("issue:" + strconv.FormatUint(uint64(i.Number), 10))
+		r.Right = "Start task"
+		r.Sub = strings.Join(i.Labels, " · ")
+		if r.Sub == "" && i.Author != "" {
+			r.Sub = "by " + i.Author
+		}
+		v = append(v, r)
+	}
+	v = append(v, gapRow(), drow(24, hSummary).text(fmt.Sprintf("%d open pull request%s", len(x.Prs), pick(len(x.Prs) == 1, "", "s"))))
+	if len(x.Prs) == 0 {
+		v = append(v, faint("No open pull requests."))
+	}
+	for _, p := range x.Prs {
+		r := drow(23, hLinked).text(fmt.Sprintf("#%d %s", p.Number, p.Title)).act("ext:" + p.URL)
+		r.Sub = p.Head
+		if p.Author != "" {
+			r.Sub += " · by " + p.Author
+		}
+		if p.IsDraft {
+			r.Badge, r.Tone = prState("open", true)
 		}
 		v = append(v, r)
 	}

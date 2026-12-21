@@ -16,6 +16,7 @@ export const ICONS = {
   files: svg('<path d="M20 7h-3a2 2 0 0 1-2-2V2"/><path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z"/><path d="M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8"/>'),
   diff: svg('<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M9 10h6M12 7v6M9 17h6"/>'),
   pr: svg('<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7M6 9v12"/>'),
+  issues: svg('<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="1"/>'),
   linked: svg('<path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 1 1 0 10h-2M8 12h8"/>'),
   agents: svg('<path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>'),
   screen: svg('<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>'),
@@ -40,7 +41,7 @@ export const ICONS = {
 // The menu's rows, in T3 Code's order and with its letters. Screen is the Device row.
 export const SURFACES = [
   ['browser', 'Browser', 'B'], ['terminal', 'Terminal', 'T'], ['files', 'Files', 'F'], ['diff', 'Diff', 'D'],
-  ['pr', 'Pull request', 'P'], ['linked', 'Linked pull requests', 'L'], ['agents', 'Agents', 'A'], ['screen', 'Screen', 'S'],
+  ['pr', 'Pull request', 'P'], ['issues', 'Issues', 'I'], ['linked', 'Linked pull requests', 'L'], ['agents', 'Agents', 'A'], ['screen', 'Screen', 'S'],
 ];
 
 /// Whether a row can open, and why not: from Hover's probe of the desk, and what
@@ -55,6 +56,7 @@ export function availability(p, s, steps) {
     diff: [p ? p.folder && (p.git || edits > 0) : true, p && !p.folder ? 'The folder isn’t there any more.' : 'No changes yet.'],
     // Open even without one: the panel sets up gh, or opens a pull request.
     pr: [p ? p.git : true, p ? 'Not a Git repository.' : wait],
+    issues: [p ? p.git : true, p ? 'Not a Git repository.' : wait],
     linked: [(p?.linked ?? 0) > 0, p ? 'No pull requests mentioned in this session.' : wait],
     agents: [(p?.agents ?? 0) > 0 || steps.some(x => x.k === 'agent'), 'No subagents in this session.'],
     screen: [true, ''],
@@ -70,6 +72,7 @@ export function tileDetail(id, p, s, browser, pages) {
     case 'files': return p?.changed ? `${num(p.changed)} changed` : p?.git ? 'No changes' : 'Browse';
     case 'diff': return p?.add || p?.del ? `+${num(p.add)} −${num(p.del)}` : p?.changed ? `${num(p.changed)} file${p.changed === 1 ? '' : 's'}` : 'Clean';
     case 'pr': return !p ? '…' : p.pr ? `#${p.pr.number} ${p.pr.isDraft ? 'draft' : p.pr.state}` : !p.git ? 'No repository' : !p.gh ? 'Set up GitHub' : !p.ghAuth ? 'Sign in' : 'Open one';
+    case 'issues': return 'Issues and PRs';
     case 'linked': return p?.linked ? n(p.linked, 'mentioned', 'mentioned') : 'None';
     case 'agents': {
       // What the page knows from the steps, until Hover's probe is back.
@@ -252,6 +255,21 @@ export function linkedHTML(d) {
   if (!d.prs?.length) return empty('linked', 'No linked pull requests', 'Pull requests this session mentions show here.');
   return (d.gh ? '' : '<p class="note">Set up the GitHub CLI in the Pull request tab to see their state.</p>') + d.prs.map(p => `<button class="lrow" data-ext="${esc(p.url)}" title="${esc(p.url)}">`
     + `${p.state ? prPill(p) : `<span class="prs">${ICONS.linked}</span>`}<span class="lt"><b>${esc(p.title || `${p.repo}#${p.number}`)}</b><i>${esc(p.repo)}#${p.number}${p.head ? ` · ${esc(p.head)}` : ''}${p.error ? ` · ${esc(p.error)}` : ''}</i></span><span class="fr">${pm(p.additions, p.deletions)}</span>${ICONS.ext}</button>`).join('');
+}
+
+/// Open issues and open pull requests of the folder's repository. A pull request's row opens its page;
+/// an issue's starts a new task (main.js takes data-issue and sends the issue's `prompt`).
+export function issuesHTML(d, gh) {
+  if (!d) return loading();
+  if (d.setup) return ghSetupHTML(gh, d.setup);
+  if (failed(d)) return failed(d);
+  const row = (lead, p, sub, act, trail) => `<button class="lrow" ${act} title="${esc(p.url)}">${lead}<span class="lt"><b>#${p.number} ${esc(p.title)}</b><i>${esc(sub)}</i></span>${trail}</button>`;
+  const none = t => `<p class="none">${t}</p>`;
+  return (d.note ? `<p class="note">${esc(d.note)}</p>` : '')
+    + `<h4 class="sh">Open issues <span>${d.issues.length}</span></h4>` + (d.issues.length ? '' : none('No open issues.'))
+    + d.issues.map(i => row(`<span class="prs">${ICONS.issues}</span>`, i, i.labels.length ? i.labels.join(' · ') : i.author ? `by ${i.author}` : '', `data-issue="${i.number}"`, '<span class="fr">Start task</span>')).join('')
+    + `<h4 class="sh">Open pull requests <span>${d.prs.length}</span></h4>` + (d.prs.length ? '' : none('No open pull requests.'))
+    + d.prs.map(p => row(prPill({ state: 'open', isDraft: p.isDraft }), p, [p.head, p.author && `by ${p.author}`].filter(Boolean).join(' · '), `data-ext="${esc(p.url)}"`, ICONS.ext)).join('');
 }
 
 // ── Subagents ───────────────────────────────────────────────────────────

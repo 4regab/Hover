@@ -289,7 +289,7 @@ const EYE = new THREE.MeshBasicMaterial({ color: 0xaaf6ff, toneMapped: false });
 const VISOR = new THREE.MeshStandardMaterial({ color: 0x111018, roughness: 0.22, metalness: 0.35 });
 const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 const ringGeo = new THREE.RingGeometry(0.42, 0.52, 40);
-const BOTS = [['Pip', 0x9b6bff], ['Juno', 0x2fc9b0], ['Moss', 0xff9a4a], ['Nova', 0xff6fae], ['Ada', 0x5aa8ff], ['Rue', 0xb4e04a]];
+const BOTS = [['Andrej', 0x9b6bff], ['Vlad', 0x2fc9b0], ['Moss', 0xff9a4a], ['Nova', 0xff6fae], ['Ada', 0x5aa8ff], ['Rue', 0xb4e04a]];
 const BULB = { waking: 0xffd24a, working: 0xc4a2ff, waiting: 0xffb340, done: 0x4ade80, failed: 0xff5b52, stopped: 0x55505f };
 const SCREEN = { waking: [0x7fb8ff, 0.25], working: [0x7fb8ff, 0.6], waiting: [0xffb340, 0.6], done: [0x4ade80, 0.42], failed: [0xff5b52, 0.5], stopped: [0, 0] };
 const hits = [];
@@ -1231,7 +1231,7 @@ addEventListener('keydown', e => {
 });
 
 const clockOf = t0 => { const n = Math.max(0, Math.floor((Date.now() - t0) / 1000)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
-setInterval(() => { for (const lt of document.querySelectorAll('#thread .sum .tm, #deskMenu .tm')) lt.textContent = clockOf(+lt.dataset.t0); }, 1000);
+setInterval(() => { if (paused) return; for (const lt of document.querySelectorAll('#thread .sum .tm, #deskMenu .tm')) lt.textContent = clockOf(+lt.dataset.t0); }, 1000);
 function openSession(id) {
   closePanel(true); fold();
   viewing = null; sel = id; drawerOpen = true; view.classList.add('open'); $('#drawer').classList.add('open'); $('#drawer').setAttribute('aria-hidden', 'false');
@@ -1644,7 +1644,7 @@ function onDesk(m) {
   }
 }
 // How often a surface is asked again while its session changes (ms); git and gh less.
-const PERIOD = { terminal: 700, agents: 700, browser: 1500, files: 3000, file: 4000, diff: 2500, pr: 30000, linked: 30000, probe: 4000 };
+const PERIOD = { terminal: 700, agents: 700, browser: 1500, files: 3000, file: 4000, diff: 2500, pr: 30000, issues: 30000, linked: 30000, probe: 4000 };
 function deskFetch(force) {
   const s = deskOf(); if (!s || paused) return;
   const ui = desk.ui, what = ui.tab === 'files' && ui.file ? 'file' : ui.tab, arg = what === 'file' ? ui.file : undefined;
@@ -1672,7 +1672,7 @@ function openDeskMenu(s, x, y) {
   deskAsk(s, 'probe'); deskAsk(s, 'browser');
 }
 // The desk as a card, in the chat's style: who works here and on what (the chat's
-// header), what it does now (the chat's live step, or the answer it gave), its eight
+// header), what it does now (the chat's live step, or the answer it gave), its nine
 // surfaces as tiles with what each holds, and a reply box. Built once per open; the
 // parts redraw in place, so a reply being typed keeps its text and focus.
 function renderDeskMenu() {
@@ -1754,7 +1754,7 @@ function pickSurface(id) {
   const s = sessions.find(x => x.id === (deskMenuFor ?? desk?.id)); if (!s) return;
   const [ok, why] = availOf(s)[id];
   if (!ok) { toast(why); return; }
-  if (id === 'pr' && host) host.postMessage({ type: 'gh' });
+  if ((id === 'pr' || id === 'issues') && host) host.postMessage({ type: 'gh' });
   openDesk(s.id, id);
 }
 $('#deskMenu').addEventListener('click', e => {
@@ -1802,7 +1802,7 @@ function openDesk(id, tab, opts = {}) {
   if (tab !== 'screen') { ui.control = false; ui.replay = null; ui.big = false; }
   $('#panel').classList.toggle('big', !!ui.big && tab === 'screen');
   ui.tab = tab; desk = { id, ui };
-  if (tab === 'pr' && host) host.postMessage({ type: 'gh' });
+  if ((tab === 'pr' || tab === 'issues') && host) host.postMessage({ type: 'gh' });
   if (panel !== 'desk') openPanel('desk'); else renderDesk();
   deskFetch(true); screenPulse();
 }
@@ -1833,6 +1833,7 @@ function renderDesk() {
     : tab === 'files' ? (ui.file ? D.fileHTML(deskGet(s, 'file', ui.file), ui.file) : D.filesHTML(deskGet(s, 'files'), ui, bot))
     : tab === 'diff' ? D.diffHTML(deskGet(s, 'diff'), ui)
     : tab === 'pr' ? D.prHTML(deskGet(s, 'pr'), t => md(t, s), gh, ui)
+    : tab === 'issues' ? D.issuesHTML(deskGet(s, 'issues'), gh)
     : tab === 'linked' ? D.linkedHTML(deskGet(s, 'linked'))
     : D.agentsHTML(deskGet(s, 'agents'), ui);
   if (html === deskHTML) return;
@@ -1913,8 +1914,8 @@ let gh = null;
 function onGh(m) {
   const was = gh; gh = m;
   // Signed in just now: the panels read again.
-  if (m.signedIn && was && !was.signedIn) for (const k of [...deskCache.keys()]) if (/\|(pr|linked|probe)\|/.test(k)) { deskCache.delete(k); delete deskAt[k]; }
-  const s = deskOf(); if (s && desk.ui.tab === 'pr') { desk.ui.prDirty = true; if (m.signedIn && was && !was.signedIn) deskFetch(true); renderDesk(); }
+  if (m.signedIn && was && !was.signedIn) for (const k of [...deskCache.keys()]) if (/\|(pr|issues|linked|probe)\|/.test(k)) { deskCache.delete(k); delete deskAt[k]; }
+  const s = deskOf(); if (s && (desk.ui.tab === 'pr' || desk.ui.tab === 'issues')) { desk.ui.prDirty = true; if (m.signedIn && was && !was.signedIn) deskFetch(true); renderDesk(); }
 }
 function onDeskAction(m) {
   const ui = uiOf(m.id); ui.prBusy = false; ui.prResult = m.data; ui.prDirty = true;
@@ -2160,6 +2161,7 @@ $('#pBody').addEventListener('click', e => {
   const ext = t.closest('[data-ext]'); if (ext) { const url = ext.dataset.ext; if (url) host ? host.postMessage({ type: 'link', url }) : open(url, '_blank', 'noopener'); return; }
   const f = t.closest('[data-file]'); if (f) { ui.file = f.dataset.file; renderDesk(); deskFetch(true); return; }
   if (t.closest('[data-fback]')) { ui.file = null; renderDesk(); deskFetch(true); return; }
+  const is = t.closest('[data-issue]'); if (is) { startIssue(is.dataset.issue); return; }
   const dir = t.closest('[data-dir]'); if (dir) { const p = dir.dataset.dir; ui.open.has(p) ? ui.open.delete(p) : ui.open.add(p); renderDesk(); return; }
   const df = t.closest('[data-df]'); if (df) { ui.diffOpen.set(df.dataset.df, df.getAttribute('aria-expanded') !== 'true'); renderDesk(); return; }
   const sa = t.closest('[data-sa]'); if (sa) { const id = sa.dataset.sa; ui.agentOpen.has(id) ? ui.agentOpen.delete(id) : ui.agentOpen.add(id); renderDesk(); return; }
@@ -2184,6 +2186,16 @@ $('#pBody').addEventListener('submit', e => {
   if (!url) { toast('Type a web address, like localhost:3000.'); return; }
   $('#bAddr').blur(); browse(url);
 });
+// An open issue's row: a new task in this desk's folder, with its agent and the prompt Hover wrote for
+// the issue (the agent reads the issue itself with gh). A second click while it starts is ignored.
+let issueAt = 0;
+function startIssue(number) {
+  const s = deskOf(), i = s && deskGet(s, 'issues')?.issues?.find(x => String(x.number) === number);
+  if (!i?.prompt || !s.folder || Date.now() - issueAt < 3000) return;
+  issueAt = Date.now();
+  if (host) { host.postMessage({ type: 'new', prompt: i.prompt, folder: s.folder, tool: s.tool }); toast(`Starting a task for issue #${i.number}…`); }
+  else toast('In Hover this starts a new task.');
+}
 // Create pull request: what the form says, to Hover, which pushes and opens it.
 function createPr(form) {
   const s = deskOf(); if (!s) return;
@@ -2232,6 +2244,9 @@ function demoDesk(s, what, arg) {
       return { number: 42, title: s.title, state: 'open', isDraft: false, url: 'https://github.com/example/hover/pull/42', head: 'fix/notch-flicker', base: 'main', additions: 16, deletions: 3, changedFiles: 3, author: 'pip-bot', review: 'REVIEW_REQUIRED', comments: 2, pass: 5, fail: 0, pending: 1, skip: 1,
       checks: [{ name: 'build (windows-latest)', state: 'pass' }, { name: 'build (macos-14)', state: 'pass' }, { name: 'test', state: 'pending' }, { name: 'lint', state: 'pass' }],
       body: 'The notch window was **resized and moved in two calls**, so for one frame it had the new size at the old place.\n\n- Size and position go through one `SetWindowPos`.\n- Build clean, 81/81 tests pass.' };
+    case 'issues': return { issues: [{ number: 118, title: 'Notch flickers when the workspace changes', labels: ['bug', 'windows'], updatedAt: '2026-12-18T09:12:00Z', url: 'https://github.com/example/hover/issues/118', author: 'pip-bot', prompt: 'Work on GitHub issue #118: Notch flickers when the workspace changes\nhttps://github.com/example/hover/issues/118' },
+      { number: 112, title: 'Desk card: show the open issues', labels: [], updatedAt: '2026-12-15T16:40:00Z', url: 'https://github.com/example/hover/issues/112', author: 'octocat', prompt: 'Work on GitHub issue #112: Desk card: show the open issues\nhttps://github.com/example/hover/issues/112' }],
+      prs: [{ number: 42, title: s.title, isDraft: false, updatedAt: '2026-12-19T11:00:00Z', url: 'https://github.com/example/hover/pull/42', author: 'pip-bot', head: 'fix/notch-flicker' }] };
     case 'linked': return { gh: true, prs: [{ url: 'https://github.com/example/hover/pull/42', repo: 'example/hover', number: 42, title: s.title, state: 'open', additions: 16, deletions: 3, head: 'fix/notch-flicker' }, { url: 'https://github.com/example/hover/pull/37', repo: 'example/hover', number: 37, title: 'Office: desk lamps follow the time of day', state: 'merged', additions: 40, deletions: 12 }] };
   }
   return { error: 'Unknown panel.' };
@@ -2332,7 +2347,7 @@ host?.addEventListener('message', e => {
   if (m.type === 'state') fromHost(m);
   else if (m.type === 'toast') toast(m.text);
   else if (m.type === 'transcript') showTranscript(m.session);
-  else if (m.type === 'visible') { paused = !m.on; beats.follow(m.on); screenPulse(); }
+  else if (m.type === 'visible') { paused = !m.on; if (m.on) wake(); beats.follow(m.on); screenPulse(); }
   else if (m.type === 'desk') onDesk(m);
   else if (m.type === 'screen') onScreen(m);
   else if (m.type === 'agentBrowser') onAgentBrowser(m);
@@ -2402,10 +2417,13 @@ for (const e of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'resize', 'me
 host?.addEventListener('message', poke);
 const v3 = new THREE.Vector3();
 const FOCUS = { board: [X0 + 1.2, 2.1, -0.7, 2.6], tv: [5.2, 1.6, Z0 + 1.6, 1.35], history: [X0 + 1.4, 1.4, -3.5, 1.35] };
+// The loop stops while paused (nothing re-arms it, so a hidden page costs no wakeups) and wake() starts it again.
+let looping = true;
+function wake() { if (looping) return; looping = true; prev = performance.now(); requestAnimationFrame(frame); }
 function frame(now) {
-  requestAnimationFrame(frame);
   // Hover says when the page is out of sight; nothing is drawn until it's back.
-  if (paused) { prev = now; return; }
+  if (paused) { looping = false; return; }
+  requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - prev) / 1000 || 0); prev = now; acc += dt;
   // 30 fps while something happens (a bot walks or works, the camera moves, the
   // pointer is about); otherwise the room only idles, at 10 fps, or not at all when

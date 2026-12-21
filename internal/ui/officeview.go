@@ -58,8 +58,8 @@ type OfficeProps struct {
 	Hint     string
 	TipX     float32
 	TipY     float32
-	// OverKind is what the pointer is over besides a prop: 1 a bot ("Chat with Juno"), 2 a
-	// desk with a session at it ("Juno’s desk"); its name and colour.
+	// OverKind is what the pointer is over besides a prop: 1 a bot ("Chat with Vlad"), 2 a
+	// desk with a session at it ("Vlad’s desk"); its name and colour.
 	OverKind  int
 	OverName  string
 	OverColor color.NRGBA

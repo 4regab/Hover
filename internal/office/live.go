@@ -278,6 +278,7 @@ func (l *Live) run(w, h uint32, still bool, wake func()) {
 				}
 			case InVisible:
 				visible = m.V
+				o.SetVisible(m.V)
 			case InDrawer:
 				o.DrawerOpen = m.Open
 				o.Sel, o.HasSel = m.ID, m.Open

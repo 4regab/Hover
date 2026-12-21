@@ -602,6 +602,38 @@ public static class DeskRows
         return new Laid(v);
     }
 
+    // MARK: Issues
+
+    /// <summary>
+    /// Issues: the repository's open issues, then its open pull requests. An issue starts a new task (issue:number);
+    /// a pull request opens its page.
+    /// </summary>
+    public static Laid IssueRows(Jv d)
+    {
+        var issues = d["issues"].Items().ToList();
+        var prs = d["prs"].Items().ToList();
+        var v = new List<DRow>();
+        if (d["note"].StrOrNull() is { Length: > 0 } note) v.Add(Faint(note));
+        v.Add(R(24, SummaryH) with { Text = $"{issues.Count} open {Plural(issues.Count, "issue")}" });
+        if (issues.Count == 0) v.Add(Faint("No open issues."));
+        foreach (var i in issues)
+        {
+            var labels = string.Join(" · ", i["labels"].Strings());
+            var sub = labels.Length > 0 ? labels : i["author"].Str() is { Length: > 0 } who ? "by " + who : "";
+            v.Add(R(14, AgentH) with { Text = $"#{i["number"].Long()} {i["title"].Str()}", Sub = sub, Right = "Start task", Tone = 1, Act = "issue:" + i["number"].Long() });
+        }
+        v.Add(Gap());
+        v.Add(R(24, SummaryH) with { Text = $"{prs.Count} open pull {Plural(prs.Count, "request")}" });
+        if (prs.Count == 0) v.Add(Faint("No open pull requests."));
+        foreach (var p in prs)
+        {
+            var draft = p["isDraft"].Bool();
+            var sub = p["head"].Str() + (p["author"].Str() is { Length: > 0 } who ? " · by " + who : "");
+            v.Add(R(14, AgentH) with { Text = $"#{p["number"].Long()} {p["title"].Str()}", Sub = sub, Right = draft ? "Draft" : "Open", Tone = draft ? 0 : 1, Act = "ext:" + p["url"].Str() });
+        }
+        return new Laid(v);
+    }
+
     // MARK: Pull requests
 
     /// <summary>A pull request's state as a pill: its word and tone (green open, grey draft, purple merged, red closed).</summary>

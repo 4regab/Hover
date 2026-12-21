@@ -692,7 +692,10 @@ The voice live smoke used `fake-agent` (in the Rust tools, tag
   (DX12 on Windows, Vulkan or GL on Linux).
 - Hidden for 30 s, the office is dropped: its goroutine, renderer and textures go
   (`officeDrop`). Shown again, it is made again at once, with the camera and open chat
-  restored.
+  restored. While hidden the state is not pushed to it, and the board is not redrawn: the
+  latest goes out when it is shown. The C# app lets its Direct3D device go after 30 s hidden
+  (the model stays) and keeps only the latest backend state meanwhile. The Mac page stops its
+  frame loop while paused, and closing the app window frees its page.
 - Pacing: 30 fps while a bot walks or works, 10 fps idle, 1 fps with animations off,
   nothing while hidden.
 

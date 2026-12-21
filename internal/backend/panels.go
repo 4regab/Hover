@@ -62,6 +62,8 @@ func answer(d *agents.Desk, snap *agents.DeskSnap, what, arg *string) core.JSON 
 		return prOut(d.Pr(snap))
 	case "linked":
 		return linkedOut(d.Linked(snap))
+	case "issues":
+		return issuesOut(d.Issues(snap))
 	}
 	return jerr("Unknown panel.")
 }
@@ -231,6 +233,41 @@ func linkedOut(l agents.DeskLinked) core.JSON {
 		prs[i] = core.JObj(row...)
 	}
 	return core.JObj(core.P("gh", jbool(l.Gh)), core.P("prs", core.JArr(prs...)))
+}
+
+// issuesOut is the Issues tab: {error}, {setup, error} (gh needs installing or signing in, as
+// the pull request's), or {issues, prs} with a {note} when one of the two couldn't be read.
+// Each issue carries the prompt a new task from it starts with, so no host builds its own.
+func issuesOut(x agents.DeskIssues) core.JSON {
+	switch x.Kind {
+	case agents.PrError:
+		return jerr(x.Message)
+	case agents.PrSetup:
+		need := "signin"
+		if x.Need == agents.NeedInstall {
+			need = "install"
+		}
+		return core.JObj(core.P("setup", jst(need)), core.P("error", jst(x.Message)))
+	}
+	issues := make([]core.JSON, len(x.Issues))
+	for i, e := range x.Issues {
+		issues[i] = core.JObj(
+			core.P("number", jint(int64(e.Number))), core.P("title", jst(e.Title)), core.P("labels", jstrs(e.Labels)),
+			core.P("updatedAt", jst(e.UpdatedAt)), core.P("url", jst(e.URL)), core.P("author", jst(e.Author)), core.P("prompt", jst(e.Prompt())),
+		)
+	}
+	prs := make([]core.JSON, len(x.Prs))
+	for i, e := range x.Prs {
+		prs[i] = core.JObj(
+			core.P("number", jint(int64(e.Number))), core.P("title", jst(e.Title)), core.P("isDraft", jbool(e.IsDraft)),
+			core.P("updatedAt", jst(e.UpdatedAt)), core.P("url", jst(e.URL)), core.P("author", jst(e.Author)), core.P("head", jst(e.Head)),
+		)
+	}
+	out := []core.Prop{core.P("issues", core.JArr(issues...)), core.P("prs", core.JArr(prs...))}
+	if x.Note != "" {
+		out = append(out, core.P("note", jst(x.Note)))
+	}
+	return core.JObj(out...)
 }
 
 // created is Create pull request's answer: {ok, url, steps}, or {error} with what was done

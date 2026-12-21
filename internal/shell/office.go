@@ -153,6 +153,9 @@ func (s *Shell) officeSize() (w, h uint32, which int, ok bool) {
 func (s *Shell) officeFollow() {
 	w, h, which, ok := s.officeSize()
 	p := s.pg()
+	if ok {
+		warmFonts()
+	}
 	if p.live == nil {
 		// Under the chat view nothing of the office shows, so it isn't made: each open of
 		// the notch on a chat made a GPU device (about 400 MB) only to drop it 30 s later.
@@ -197,12 +200,6 @@ func (s *Shell) officeFollow() {
 		p.live = live
 		p.dirty = true
 		s.officePush()
-		// KiroPage's push timer: at most every 120 ms, when something changed.
-		p.pushT = s.env.Every(120*time.Millisecond, func() {
-			if s.page.dirty {
-				s.officePush()
-			}
-		})
 	}
 	// The chat view covers the whole office, so the office is hidden under it: it draws
 	// nothing, and its picture (read back, copied and blurred on this thread, 7 to 28 ms a
@@ -215,9 +212,22 @@ func (s *Shell) officeFollow() {
 		p.live.Send(office.InVisible{V: visible})
 		// Hidden 30 s, the page is dropped; shown again, it is made again at once.
 		if !visible {
+			// Nothing draws the state while hidden: the push timer stops, and what changed
+			// meanwhile (dirty stays set) goes out at once when shown.
+			stopTimer(p.pushT)
 			p.dropT = s.env.After(30*time.Second, s.officeDrop)
 		} else {
 			stopTimer(p.dropT)
+			if p.dirty {
+				s.officePush()
+			}
+			// KiroPage's push timer: at most every 120 ms, when something changed.
+			stopTimer(p.pushT)
+			p.pushT = s.env.Every(120*time.Millisecond, func() {
+				if s.page.dirty {
+					s.officePush()
+				}
+			})
 		}
 	}
 	if ok {
@@ -251,6 +261,9 @@ func (s *Shell) officeDrop() {
 	}
 	p.live, p.scene, p.built = nil, nil, false
 	p.tags, p.bd.Have = nil, false
+	// The blur's buffers are made again by the next frame (Blur.Of), and a thumbnail is read
+	// from its file again when the reply box is drawn (thumb).
+	p.blur, p.thumbs = ui.Blur{}, nil
 	core.Logf("office dropped after 30 s hidden")
 }
 
@@ -355,7 +368,7 @@ func (s *Shell) officeFrame() {
 			p.hint = fullDate()
 		}
 		p.tipX, p.tipY = float32(out.Pointer[0]), float32(out.Pointer[1])
-		// The tip over a bot ("Chat with Juno") or a desk with a session at it: not while a
+		// The tip over a bot ("Chat with Vlad") or a desk with a session at it: not while a
 		// desk card is open, nor over the bot whose chat is open.
 		p.over, p.oname = 0, ""
 		find := func(id int64) (string, [3]uint8, bool) {

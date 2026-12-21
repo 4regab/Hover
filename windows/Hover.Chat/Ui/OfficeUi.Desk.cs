@@ -6,8 +6,8 @@ using Hover.Host.Protocol;
 namespace Hover.Chat.Ui;
 
 /// <summary>
-/// The desk: a card for a click on a desk (who works there and on what, its six surfaces as tiles, a reply
-/// box) and the panel the tiles open (terminal, files, diff, pull request, agents). This
+/// The desk: a card for a click on a desk (who works there and on what, its seven surfaces as tiles, a reply
+/// box) and the panel the tiles open (terminal, files, diff, pull request, issues, agents). This
 /// part keeps the state and the data the backend sends (`desk`, `term`, `gh` and the rest) and what a click or a
 /// key asks; the card and the panel are drawn in the other parts. It is internal/shell/desk.go.
 /// </summary>
@@ -233,6 +233,7 @@ public sealed partial class OfficeUi
         "file" => 4000,
         "diff" => 2500,
         "pr" => 30000,
+        "issues" => 30000,
         "probe" => 4000,
         _ => 1500,
     };
@@ -271,7 +272,7 @@ public sealed partial class OfficeUi
         var ask = tab switch
         {
             "files" when pr.HasFile => "file",
-            "files" or "diff" or "pr" or "terminal" or "agents" => tab,
+            "files" or "diff" or "pr" or "issues" or "terminal" or "agents" => tab,
             _ => "",
         };
         // The terminal that the agent's own commands fill is read on its tab; the user's own shell pushes itself.
@@ -428,6 +429,25 @@ public sealed partial class OfficeUi
     // MARK: A click or a key in the card or the panel
 
     /// <summary>A row's or a button's act, as the Go desk names them.</summary>
+    double issueTaskAt = -1e9;
+
+    /// <summary>
+    /// A new task from an open issue of the Issues tab: in this desk's folder, with this desk's agent, and the
+    /// prompt the backend wrote for the issue (its number, one line of title and address; the agent reads the
+    /// issue itself with gh).
+    /// </summary>
+    void StartIssueTask(int id, string number)
+    {
+        if (DeskSession(id) is not { } s || s.Cloud is not null || s.Folder.Length == 0) return;
+        // A second click while the first task is starting would start another.
+        if (now - issueTaskAt < 3000) return;
+        var prompt = Got(id, "issues")["issues"].Items().FirstOrDefault(i => i["number"].Long().ToString() == number)["prompt"].Str();
+        if (prompt.Length == 0) return;
+        issueTaskAt = now;
+        idsBeforeStart = state?.Sessions.Select(x => x.Id).ToHashSet() ?? [];
+        env.Send(new NewTaskCommand(s.Tool, s.Folder, prompt));
+    }
+
     void DeskAct(string act)
     {
         if (deskPanel is not { } id) return;
@@ -481,6 +501,9 @@ public sealed partial class OfficeUi
                 return;
             case "gopr":
                 PickTab("pr");
+                return;
+            case "issue":
+                StartIssueTask(id, arg);
                 return;
             case "open":
                 {
@@ -724,7 +747,7 @@ public sealed partial class OfficeUi
         var surface = char.ToUpperInvariant(text[0]) switch
         {
             'B' => "browser", 'T' => "terminal", 'F' => "files", 'D' => "diff",
-            'P' => "pr", 'A' => "agents",
+            'P' => "pr", 'I' => "issues", 'A' => "agents",
             _ => "",
         };
         if (surface.Length == 0) return false;

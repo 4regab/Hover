@@ -5,7 +5,7 @@ namespace Hover.Chat.Ui;
 public sealed partial class OfficeUi
 {
     /// <summary>
-    /// The tip beside the pointer over the office (internal/ui/officeview.go tip): "Chat with Pip" over a bot, "Pip’s desk" and
+    /// The tip beside the pointer over the office (internal/ui/officeview.go tip): "Chat with Andrej" over a bot, "Andrej’s desk" and
     /// what the desk holds over a desk with a session at it, and a prop's own hint ("Session board"). The office says what the
     /// pointer is on; nothing is drawn over the panels' own places or when a menu is open.
     /// </summary>

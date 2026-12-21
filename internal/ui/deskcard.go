@@ -11,7 +11,7 @@ import (
 
 // office.slint's DeskCard and desk.slint's DeskTiles: the desk as a card, in the chat's
 // style: who works here and on what, what it does now (its last steps, the question it
-// waits on, or the answer it gave), its eight surfaces as tiles, a reply box and the chat.
+// waits on, or the answer it gave), its nine surfaces as tiles, a reply box and the chat.
 
 // DeskTile is a tile of the card. Badge is the running subagents' count on Agents (0 none).
 type DeskTile struct {
@@ -152,10 +152,13 @@ func (c *Ctx) goButton(t *Touch, enabled, stop bool, x, y float32) (clicked bool
 
 // MARK: Tiles
 
-// DeskTilesH is the tiles' height: two rows of 36 (26 in a short office) and the gap.
-func DeskTilesH(tight bool) float32 { return 2*If[float32](tight, 26, 36) + 4 }
+// DeskTilesH is the height of n tiles: rows of four, each 36 (26 in a short office), and the gaps.
+func DeskTilesH(n int, tight bool) float32 {
+	rows := (n + 3) / 4
+	return float32(rows)*If[float32](tight, 26, 36) + float32(rows-1)*4
+}
 
-// layoutTiles draws the card's eight tiles, in a grid of four, at (x, y), w wide.
+// layoutTiles draws the card's tiles, in a grid of four, at (x, y), w wide.
 func (p *DeskCard) layoutTiles(c *Ctx, cd *DeskCardProps, tight bool, x, y, w float32) {
 	th := If[float32](tight, 26, 36)
 	for len(p.tiles) < len(cd.Tiles) {
@@ -264,7 +267,7 @@ func (p *DeskCard) measure(c *Ctx, cd *DeskCardProps, maxW, maxH float32) cardMe
 	tw := maxW - 12 - 20 - 6
 	_, ih := c.MeasureBox(p.input.ed.Text(), TextBox{Font: Font{Size: 12.5}, W: tw, Wrap: true})
 	m.input = max(28, min(96, max(ih, c.LineH(Font{Size: 12.5}))+6)) + 6
-	m.rest = 2*6 + m.hd + DeskTilesH(m.tight) + m.input + 28 + 4*5
+	m.rest = 2*6 + m.hd + DeskTilesH(len(cd.Tiles), m.tight) + m.input + 28 + 4*5
 	m.nowCap = max(56, min(104, maxH-m.rest))
 	return m
 }
@@ -517,7 +520,7 @@ func (p *DeskCard) Layout(c *Ctx, cd *DeskCardProps, x, y, maxW, maxH float32) [
 	cy += nowH + 5
 
 	p.layoutTiles(c, cd, m.tight, ix, cy, iw)
-	cy += DeskTilesH(m.tight) + 5
+	cy += DeskTilesH(len(cd.Tiles), m.tight) + 5
 
 	// .dcomp: the reply, and the round button that sends it or stops the run.
 	c.Box(ix, cy, iw, m.input, R(13), RGB(0x1b181f))

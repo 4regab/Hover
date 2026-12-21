@@ -41,10 +41,18 @@ func deskSample(r *rig, id int32) {
 		{URL: "https://github.com/4regab/Hover/pull/42", Repo: "4regab/Hover", Number: 42, Title: &t1, State: &st1, Additions: 31, Deletions: 7, Head: &h1},
 		{URL: "https://github.com/4regab/Hover/pull/57", Repo: "4regab/Hover", Number: 57, Title: &t2, State: &st2, IsDraft: true, Additions: 12, Deletions: 3, Head: &h2},
 		{URL: "https://github.com/trycua/cua/pull/9", Repo: "trycua/cua", Number: 9, Error: ptrTo("gh can’t see it")}}}
+	issues := agents.DeskIssues{Kind: agents.PrOpen,
+		Issues: []agents.DeskIssue{
+			{Number: 61, Title: "The panel flickers when a refresh finishes", Labels: []string{"bug", "ui"}, URL: "https://github.com/4regab/Hover/issues/61", Author: "arz"},
+			{Number: 58, Title: "Show the open issues in the desk card", URL: "https://github.com/4regab/Hover/issues/58", Author: "octocat"}},
+		Prs: []agents.DeskOpenPr{
+			{Number: 57, Title: t2, IsDraft: true, URL: "https://github.com/4regab/Hover/pull/57", Author: "arz", Head: h2},
+			{Number: 55, Title: "Keep the folder path when a task restarts", URL: "https://github.com/4regab/Hover/pull/55", Author: "octocat", Head: "fix/folder-path"}}}
 	r.s.DeskPut(id, "probe", probe)
 	r.s.DeskPut(id, "files", files)
 	r.s.DeskPut(id, "diff", diff)
 	r.s.DeskPut(id, "linked", linked)
+	r.s.DeskPut(id, "issues", issues)
 }
 
 // deskShots2 is the desk card and the desk panel (shots.rs's desk_shots): a busy desk with two
@@ -88,17 +96,17 @@ func deskShots2(r *rig, dir string) error {
 	}
 	// The tip over a bot, and over a desk with a session at it.
 	bx, by := at(busy)
-	pip := [3]uint8{0x9b, 0x6b, 0xff}
-	s.DeskTipShot(1, "Pip", pip, bx+30, by+60)
+	andrej := [3]uint8{0x9b, 0x6b, 0xff}
+	s.DeskTipShot(1, "Andrej", andrej, bx+30, by+60)
 	if err := shot("desk-tip-bot.png"); err != nil {
 		return err
 	}
-	s.DeskTipShot(2, "Pip", pip, bx+30, by+60)
+	s.DeskTipShot(2, "Andrej", andrej, bx+30, by+60)
 	if err := shot("desk-tip-desk.png"); err != nil {
 		return err
 	}
-	s.DeskTipShot(0, "", pip, bx+30, by+60)
-	// The card, on the busy desk: its live steps, the helpers out, the eight tiles; on the
+	s.DeskTipShot(0, "", andrej, bx+30, by+60)
+	// The card, on the busy desk: its live steps, the helpers out, the nine tiles; on the
 	// finished one; asking; with a question. First at the Large office (desk-card-<state>),
 	// then at every other size Settings offers (desk-card-<size>-<state>): Small is the
 	// shortest, and a card must fit each. The last shot of each is a click in the far corner,
@@ -433,6 +441,9 @@ func deskShots2(r *rig, dir string) error {
 	if err := tab("linked", "desk-tab-linked.png"); err != nil {
 		return err
 	}
+	if err := tab("issues", "desk-tab-issues.png"); err != nil {
+		return err
+	}
 	if err := tab("agents", "desk-tab-agents.png"); err != nil {
 		return err
 	}
@@ -475,7 +486,7 @@ func deskShots2(r *rig, dir string) error {
 		return r.officeShot(dir, "desk-tab-small-"+file+".png", notch.SizeSmall)
 	}
 	s.DeskPut(done, "pr", open(pr))
-	for _, name := range []string{"terminal", "files", "diff", "pr", "linked", "agents", "browser"} {
+	for _, name := range []string{"terminal", "files", "diff", "pr", "issues", "linked", "agents", "browser"} {
 		if err := tabSmall(name, name); err != nil {
 			return err
 		}

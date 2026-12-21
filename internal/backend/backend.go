@@ -637,8 +637,10 @@ func (b *Backend) spaceFiles(m core.JSON, s *agents.KiroSession) {
 
 // MARK: Work off the loop
 
-// check: every tool's install and sign-in, together; then the state.
-func (b *Backend) check() {
+// check: every tool's install and sign-in, together; then the state. At launch a tool that
+// already has saved offers isn't started to ask again (a kiro-cli session is hundreds of MB
+// that the host may never need): its first task reports them, and a later refresh reads them.
+func (b *Backend) check(launch bool) {
 	if b.link.flags.checking.Swap(true) {
 		return
 	}
@@ -656,6 +658,9 @@ func (b *Backend) check() {
 		// What each tool offers (its models) is read once it is known to be ready, and the
 		// state goes out again when a tool's list arrives (OnOptionsSeen pushes).
 		for _, r := range b.runtimes {
+			if launch && len(b.settings.AgentOffers(r.Tool())) > 0 {
+				continue
+			}
 			r.Discover(false)
 		}
 	}()
@@ -696,7 +701,7 @@ func (b *Backend) handle(m core.JSON) error {
 	switch typ {
 	case "ready":
 		b.link.push()
-		b.check()
+		b.check(true)
 		b.refreshQuotas()
 		if b.settings.ComputerUse() {
 			b.spawn(func() { agents.CuaCheck(false) })
@@ -840,7 +845,7 @@ func (b *Backend) handle(m core.JSON) error {
 		b.link.push()
 		b.refreshQuotas()
 	case "refresh":
-		b.check()
+		b.check(false)
 		b.refreshQuotas()
 		if b.settings.ComputerUse() {
 			b.spawn(func() { agents.CuaCheck(true) })
@@ -1042,7 +1047,7 @@ func (b *Backend) savePreferences(m core.JSON) {
 	// Each tool picks it up when it next starts, and what it needs installed is checked again.
 	if on, ok := boolOf(m, "sandbox"); ok && on != s.Sandbox() {
 		s.SetSandbox(on)
-		b.check()
+		b.check(false)
 	}
 	// Each session gets its project's desktop from its next run.
 	if on, ok := boolOf(m, "agentSpaces"); ok {

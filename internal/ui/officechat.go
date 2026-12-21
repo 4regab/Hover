@@ -523,7 +523,7 @@ func (o *OfficeView) threadPointer(c *Ctx, x, y, w, h float32, d *ChatProps) {
 	}
 }
 
-// replyDock is the reply circle at rest, which grows to say "Reply to Juno" under the pointer.
+// replyDock is the reply circle at rest, which grows to say "Reply to Vlad" under the pointer.
 func (o *OfficeView) replyDock(c *Ctx, d *ChatProps, right, bottom float32, compact bool) {
 	s := &o.ch
 	draft := d.Draft != "" || len(d.Shots) > 0 || len(d.Chips) > 0

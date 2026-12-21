@@ -1485,12 +1485,12 @@ type CreatePrResult struct {
 // MARK: The tiles
 
 // Surfaces are the desk card's tiles, in T3 Code's order with its letters.
-var Surfaces = [8]struct {
+var Surfaces = [9]struct {
 	ID, Title string
 	Letter    rune
 }{
 	{"browser", "Browser", 'B'}, {"terminal", "Terminal", 'T'}, {"files", "Files", 'F'}, {"diff", "Diff", 'D'},
-	{"pr", "Pull request", 'P'}, {"linked", "Linked pull requests", 'L'}, {"agents", "Agents", 'A'}, {"screen", "Screen", 'S'},
+	{"pr", "Pull request", 'P'}, {"issues", "Issues", 'I'}, {"linked", "Linked pull requests", 'L'}, {"agents", "Agents", 'A'}, {"screen", "Screen", 'S'},
 }
 
 type Tile struct {
@@ -1571,6 +1571,19 @@ func TilesOf(p *DeskProbe, snap *DeskSnap, ctx TileContext) []Tile {
 			// Open even without one: the panel sets up gh, or opens a pull request.
 			enabled = cloud || p == nil || p.Git
 			switch {
+			case p == nil:
+				reason = wait
+			case !p.GitInstalled:
+				reason = "Git isn’t installed."
+			default:
+				reason = "Not a Git repository."
+			}
+		case "issues":
+			// gh runs in the session's folder: a Kiro Web session's isn't its repository.
+			enabled = !cloud && (p == nil || p.Git)
+			switch {
+			case cloud:
+				reason = "This session runs in Kiro’s cloud, not on this computer."
 			case p == nil:
 				reason = wait
 			case !p.GitInstalled:
@@ -1660,6 +1673,8 @@ func TilesOf(p *DeskProbe, snap *DeskSnap, ctx TileContext) []Tile {
 			default:
 				detail = "Open one"
 			}
+		case "issues":
+			detail = "Issues and PRs"
 		case "linked":
 			if linked > 0 {
 				detail = DeskNum(int64(linked)) + " mentioned"

@@ -21,6 +21,7 @@ const (
 	DeskIconFiles  = "M 20 7 h -3 a 2 2 0 0 1 -2 -2 V 2 M 9 18 a 2 2 0 0 1 -2 -2 V 4 a 2 2 0 0 1 2 -2 h 7 l 4 4 v 10 a 2 2 0 0 1 -2 2 Z M 3 7.6 v 12.8 A 1.6 1.6 0 0 0 4.6 22 h 9.8"
 	DeskIconDiff   = "M 15 2 H 6 a 2 2 0 0 0 -2 2 v 16 a 2 2 0 0 0 2 2 h 12 a 2 2 0 0 0 2 -2 V 7 Z M 9 10 h 6 M 12 7 v 6 M 9 17 h 6"
 	DeskIconPR     = "M 15 18 A 3 3 0 1 0 21 18 A 3 3 0 1 0 15 18 Z M 3 6 A 3 3 0 1 0 9 6 A 3 3 0 1 0 3 6 Z M 13 6 h 3 a 2 2 0 0 1 2 2 v 7 M 6 9 v 12"
+	DeskIconIssues = "M 2 12 A 10 10 0 1 0 22 12 A 10 10 0 1 0 2 12 Z M 11 12 A 1 1 0 1 0 13 12 A 1 1 0 1 0 11 12 Z"
 	DeskIconLinked = "M 9 17 H 7 A 5 5 0 0 1 7 7 h 2 M 15 7 h 2 a 5 5 0 1 1 0 10 h -2 M 8 12 h 8"
 	DeskIconScreen = "M 4 3 H 20 A 2 2 0 0 1 22 5 V 15 A 2 2 0 0 1 20 17 H 4 A 2 2 0 0 1 2 15 V 5 A 2 2 0 0 1 4 3 Z M 8 21 h 8 M 12 17 v 4"
 	DeskIconFile   = "M 14 2 H 6 a 2 2 0 0 0 -2 2 v 16 a 2 2 0 0 0 2 2 h 12 a 2 2 0 0 0 2 -2 V 8 Z M 14 2 v 6 h 6"
@@ -44,6 +45,8 @@ func DeskIconOf(id string) string {
 		return DeskIconDiff
 	case "pr":
 		return DeskIconPR
+	case "issues":
+		return DeskIconIssues
 	case "linked":
 		return DeskIconLinked
 	case "agents":
@@ -526,8 +529,15 @@ func (c *Ctx) DeskRow(st *DeskRowState, r app.DRow, x, y, w float32) (act string
 			cx += c.deskPill(r.Badge, fg, bg, cx, y+(h-22)/2) + 10
 		}
 		rx := x + w - 10
-		c.Icon(DeskIconExt, rx-13, y+(h-13)/2, 13, inkFnt)
-		rx -= 13 + 10
+		if r.Right != "" {
+			// An issue's row starts a task here, so it says so instead of showing the link that leaves the app.
+			sw := c.textW(r.Right, mono11)
+			c.Text(r.Right, rx-sw, y, TextBox{Font: mono11, Color: inkDim, H: h, VAlign: Middle})
+			rx -= sw + 10
+		} else {
+			c.Icon(DeskIconExt, rx-13, y+(h-13)/2, 13, inkFnt)
+			rx -= 13 + 10
+		}
 		for _, p := range []struct {
 			s   string
 			col color.NRGBA

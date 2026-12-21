@@ -205,6 +205,8 @@ type Office struct {
 	// Crew is the helpers (subagents) at the desks, and the sheets they hand in.
 	Crew         Crew
 	firstState   bool
+	hidden       bool
+	boardStale   bool
 	Time         Time
 	ManualTime   *Time
 	W, H, aspect float64
@@ -509,8 +511,22 @@ func (o *Office) State(m any) {
 		o.retire(id)
 	}
 	o.firstState = false
-	o.DrawBoard()
+	if o.hidden {
+		o.boardStale = true
+	} else {
+		o.DrawBoard()
+	}
 	o.Poke()
+}
+
+// SetVisible: while hidden nothing draws the board, so a state only marks it stale; shown
+// again it is drawn once for the sessions as they are now.
+func (o *Office) SetVisible(v bool) {
+	o.hidden = !v
+	if v && o.boardStale {
+		o.boardStale = false
+		o.DrawBoard()
+	}
 }
 
 func (o *Office) spareIndex(name string) int {
