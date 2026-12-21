@@ -10,16 +10,67 @@ import WebKit
 /// shows, and given back to no window otherwise. It is interactive: a click or key in
 /// it is the user stepping into the agent's desktop, never their own screen. Its own
 /// non-persistent store; it may load only from the Space's viewer address.
-final class SpaceViewers: NSObject, WKNavigationDelegate, WKUIDelegate {
+final class SpaceViewers: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
     private var views: [String: (web: WKWebView, url: String)] = [:]
+    /// Desktops open in a window of their own (Bigger), and the session each was opened from.
+    private var windows: [String: (window: NSWindow, session: Int)] = [:]
+    /// A desktop's own window closed: Hover opens in a window, back on that desk's Screen panel.
+    var windowClosed: ((String, Int) -> Void)?
+    /// The viewers whose page has loaded: until then the office shows its boot view under it.
+    private var loadedIds: Set<String> = []
+    /// A viewer's page has loaded (true), or the viewer was let go (false).
+    var loaded: ((String, Bool) -> Void)?
+    /// How long a viewer that isn't shown keeps streaming before it is let go. A live
+    /// desktop's viewer is a web process of its own decoding video; opened again later it
+    /// connects anew on the same link, in a second or two.
+    static let linger: TimeInterval = 60
+    private var releases: [String: DispatchWorkItem] = [:]
+
+    private func detached(_ id: String) {
+        releases[id]?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, let v = self.views[id], v.web.superview == nil else { return }
+                self.release(id)
+            }
+        }
+        releases[id] = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.linger, execute: work)
+    }
+    private func release(_ id: String) {
+        releases[id]?.cancel(); releases[id] = nil
+        if let w = windows.removeValue(forKey: id) { w.window.delegate = nil; w.window.close() }
+        views[id]?.web.removeFromSuperview(); views[id] = nil
+        if loadedIds.remove(id) != nil { loaded?(id, false) }
+    }
 
     func show(_ id: String, url: String, rect: CGRect?, in office: WKWebView) {
         MainActor.assumeIsolated {
-            for (k, v) in views where k != id && v.web.superview === office { v.web.removeFromSuperview() }
-            guard let rect, rect.width > 40, rect.height > 40, let u = URL(string: url), ["http", "https"].contains(u.scheme ?? "") else { views[id]?.web.removeFromSuperview(); return }
+            for (k, v) in views where k != id && v.web.superview === office { v.web.removeFromSuperview(); detached(k) }
+            // In its own window: the office never takes it back from there.
+            if windows[id] != nil { return }
+            guard let rect, rect.width > 40, rect.height > 40, let u = URL(string: url), ["http", "https"].contains(u.scheme ?? "") else {
+                if views[id]?.web.superview != nil { views[id]?.web.removeFromSuperview(); detached(id) }
+                return
+            }
+            releases[id]?.cancel(); releases[id] = nil
+            let web = view(id, url: url)
+            if web.superview !== office {
+                web.removeFromSuperview(); office.addSubview(web)
+                // Shown again, already loaded: the office can drop its boot view at once.
+                if loadedIds.contains(id) { loaded?(id, true) }
+            }
+            let y = office.isFlipped ? rect.minY : office.bounds.height - rect.maxY
+            web.frame = CGRect(x: rect.minX, y: y, width: rect.width, height: rect.height).integral
+        }
+    }
+
+    /// The desktop's web view, made (and loaded) when there is none for this link.
+    private func view(_ id: String, url: String) -> WKWebView {
+        MainActor.assumeIsolated {
             var v = views[id]
-            if v == nil || v!.url != url {
-                v?.web.removeFromSuperview()
+            if v == nil || v!.url != url, let u = URL(string: url) {
+                if v != nil { release(id) }
                 let config = WKWebViewConfiguration()
                 config.websiteDataStore = .nonPersistent()
                 config.mediaTypesRequiringUserActionForPlayback = []
@@ -31,15 +82,71 @@ final class SpaceViewers: NSObject, WKNavigationDelegate, WKUIDelegate {
                 web.load(URLRequest(url: u))
                 v = (web, url); views[id] = v
             }
-            let web = v!.web
-            if web.superview !== office { web.removeFromSuperview(); office.addSubview(web) }
-            let y = office.isFlipped ? rect.minY : office.bounds.height - rect.maxY
-            web.frame = CGRect(x: rect.minX, y: y, width: rect.width, height: rect.height).integral
+            return v!.web
         }
     }
 
-    func detach(from office: WKWebView) { MainActor.assumeIsolated { for v in views.values where v.web.superview === office { v.web.removeFromSuperview() } } }
-    func keep(_ ids: Set<String>) { MainActor.assumeIsolated { for (k, v) in views where !ids.contains(k) { v.web.removeFromSuperview(); views[k] = nil } } }
+    /// Bigger: the desktop in a window of its own, grown out of the panel's box (`from`, in
+    /// screen points) to most of the screen. The live view is moved there, not made again,
+    /// so the stream goes on. Asked again while it is open, its window comes to the front.
+    func popOut(_ id: String, url: String?, title: String, session: Int, from: CGRect?) {
+        MainActor.assumeIsolated {
+            if let w = windows[id] { NSApp.activate(ignoringOtherApps: true); w.window.makeKeyAndOrderFront(nil); return }
+            guard let url = url ?? views[id]?.url, URL(string: url) != nil else { return }
+            releases[id]?.cancel(); releases[id] = nil
+            let web = view(id, url: url)
+            web.removeFromSuperview()
+            let screen = NSScreen.main ?? NSScreen.screens.first
+            let area = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+            // The VM's screen is 16:10ish; the window keeps the box's shape, as large as fits.
+            let aspect = from.map { $0.width / max(1, $0.height) } ?? 1.54
+            var size = CGSize(width: min(area.width * 0.9, 1600), height: 0)
+            size.height = size.width / aspect
+            if size.height > area.height * 0.9 { size.height = area.height * 0.9; size.width = size.height * aspect }
+            let target = CGRect(x: area.midX - size.width / 2, y: area.midY - size.height / 2, width: size.width, height: size.height)
+            let w = NSWindow(contentRect: from ?? target, styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
+            w.title = "\(title) — Cua Space"; w.titlebarAppearsTransparent = true; w.isReleasedWhenClosed = false
+            w.backgroundColor = .black; w.collectionBehavior.insert(.fullScreenPrimary); w.contentMinSize = CGSize(width: 480, height: 320)
+            w.contentAspectRatio = CGSize(width: aspect, height: 1)
+            w.delegate = self
+            web.frame = CGRect(origin: .zero, size: w.contentLayoutRect.size); web.autoresizingMask = [.width, .height]
+            w.contentView = web
+            windows[id] = (w, session)
+            NSApp.activate(ignoringOtherApps: true)
+            w.makeKeyAndOrderFront(nil)
+            // Out of the panel and up to its size: the window server animates the frame.
+            if from != nil { w.setFrame(w.frameRect(forContentRect: target), display: true, animate: true) }
+            w.makeFirstResponder(web)
+            if loadedIds.contains(id) { loaded?(id, true) }
+        }
+    }
+
+    func isWindowed(_ id: String) -> Bool { windows[id] != nil }
+
+    func windowWillClose(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            guard let closing = notification.object as? NSWindow, let id = windows.first(where: { $0.value.window === closing })?.key, let w = windows.removeValue(forKey: id) else { return }
+            if let web = views[id]?.web { web.removeFromSuperview(); web.autoresizingMask = []; detached(id) }
+            windowClosed?(id, w.session)
+        }
+    }
+
+    func detach(from office: WKWebView) { MainActor.assumeIsolated { for (k, v) in views where v.web.superview === office { v.web.removeFromSuperview(); detached(k) } } }
+    func keep(_ ids: Set<String>) { MainActor.assumeIsolated { for k in views.keys where !ids.contains(k) { release(k) } } }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        MainActor.assumeIsolated {
+            guard let id = views.first(where: { $0.value.web === webView })?.key else { return }
+            loadedIds.insert(id); loaded?(id, true)
+        }
+    }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        MainActor.assumeIsolated {
+            guard let id = views.first(where: { $0.value.web === webView })?.key else { return }
+            if loadedIds.remove(id) != nil { loaded?(id, false) }
+            webView.reload()
+        }
+    }
 
     // The viewer stays on its own address; links out go to the user's browser.
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {

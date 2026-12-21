@@ -116,6 +116,7 @@ func DefaultMcp(tool core.AgentTool) McpFn {
 	return func(tag *string) []McpServer {
 		all := CuaServers()
 		all = append(all, BrowserServers(tool, tag)...)
+		all = append(all, HoverServers(tag)...)
 		return append(all, OrchServers(tag)...)
 	}
 }
@@ -537,7 +538,10 @@ func (h *AcpHost) run(folder, prompt string, progress func(KiroPhase), ct *Cance
 	if tag != nil && cloud == nil {
 		servers = append(servers, SpacesServers(folder)...)
 	}
-	mcp := acpMcp{AcpServers(servers), Signature(servers)}
+	mcp := acpMcp{AcpServers(servers), Signature(servers), servers, tag, o.AccessID(ReadOnlyWorks(h.tool))}
+	if access != nil && *access == "none" {
+		mcp.access = "none"
+	}
 
 	// A session's MCP servers are fixed when it is made or loaded. A reply to one made
 	// with others (computer use switched since) loads it again in a fresh process, when
@@ -607,6 +611,10 @@ func (h *AcpHost) run(folder, prompt string, progress func(KiroPhase), ct *Cance
 type acpMcp struct {
 	json core.JSON
 	sig  string
+	// servers, tag and access are what the harness's context is made from (harness.go).
+	servers []McpServer
+	tag     *string
+	access  string
 }
 
 func (h *AcpHost) putTurn(sid string, t *acpTurn) {
@@ -661,6 +669,8 @@ func (h *AcpHost) turn(folder, prompt string, ct *Cancel, resume *string, o core
 	// made: the session was made or loaded by this call, so its options are the ones that
 	// came with the answer (not ones already known).
 	made := false
+	// fresh: a new conversation (session/new), which has seen no harness context.
+	fresh := false
 	if r, ok := nonEmptyStr(resume); ok {
 		h.omu.Lock()
 		known, has := h.sessionOptions[r]
@@ -723,7 +733,7 @@ func (h *AcpHost) turn(folder, prompt string, ct *Cancel, resume *string, o core
 			return KiroResult{}, acpErr(fmt.Sprintf("%s didn’t start a session.", name))
 		}
 		*sid = sp(id)
-		made = true
+		made, fresh = true, true
 		h.setSessionMcp(id, mcp.sig)
 		offered, _ = acpOptions(res)
 		if cloud != nil {
@@ -770,9 +780,22 @@ func (h *AcpHost) turn(folder, prompt string, ct *Cancel, resume *string, o core
 	}
 
 	images := h.tool == core.Kiro && h.canImage.Load()
-	params := core.JObj(core.P("sessionId", core.JStr(id)), core.P("prompt", promptBlocks(prompt, images)))
+	blocks := promptBlocks(prompt, images)
+	// Who it is in Hover, ahead of the prompt: on a new conversation, and when it changed.
+	sentHarness := false
+	if cloud == nil {
+		if ctx := HarnessFor(mcp.tag, h.tool, folder, mcp.access, mcp.servers, fresh); ctx != "" {
+			items, _ := blocks.Items()
+			blocks = core.JArr(append([]core.JSON{core.JObj(core.P("type", core.JStr("text")), core.P("text", core.JStr(ctx)))}, items...)...)
+			sentHarness = true
+		}
+	}
+	params := core.JObj(core.P("sessionId", core.JStr(id)), core.P("prompt", blocks))
 	_, ch, err := h.beginCall("session/prompt", params)
 	if err != nil {
+		if sentHarness {
+			ForgetHarness(mcp.tag, h.tool)
+		}
 		return KiroResult{}, err
 	}
 	reg := ct.OnCancel(func() {
@@ -1196,7 +1219,7 @@ func (h *AcpHost) transcript(id, folder string, cloud bool) ([]CloudTurn, error)
 		h.putTurn(id, turn)
 		// A cloud session gets none of this computer's MCP servers; a local one is only read
 		// here, and gets its servers when a reply loads it again.
-		mcp := acpMcp{AcpServers(nil), Signature(nil)}
+		mcp := acpMcp{json: AcpServers(nil), sig: Signature(nil)}
 		ps := []core.Prop{core.P("sessionId", core.JStr(id)), core.P("cwd", core.JStr(folder)), core.P("mcpServers", mcp.json)}
 		if cloud {
 			ps = append(ps, core.P("_meta", remoteMeta()))
@@ -1243,7 +1266,7 @@ func (h *AcpHost) transcript(id, folder string, cloud bool) ([]CloudTurn, error)
 					steps = append(steps, *e.Step)
 				}
 			}
-			out = append(out, CloudTurn{Prompt: strings.TrimSpace(t.prompt), Text: strings.TrimSpace(st.Said()), Steps: steps, Completed: st.Completed})
+			out = append(out, CloudTurn{Prompt: StripHarness(strings.TrimSpace(t.prompt)), Text: strings.TrimSpace(st.Said()), Steps: steps, Completed: st.Completed})
 		}
 		return out, nil
 	})

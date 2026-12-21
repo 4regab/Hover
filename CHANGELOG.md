@@ -54,6 +54,39 @@ What changed in each Hover release. Versions follow [Semantic Versioning](https:
   picked model also when a name wraps.
 - A live thought showed a half-cut line at the top of its box; it starts at a whole line.
 
+## [5.0.26] - 2026-12-21 (macOS, branch `MacOS(Sci)`)
+
+On the Go backend and Swift app of 5.0.25.
+
+### Changed
+
+- The notch's office page loads when the pointer reaches the notch, not at launch, and is let go
+  45 s after the office closes. With Kiro and Codex signed in, memory at rest went from about
+  810 MB to about 55 MB.
+- Agents are not started at launch to list their models when their last list is kept; Refresh
+  lists them all again. Sign-in checks and usage run once per launch, not on each page load.
+- States go to the Mac host as changes (`initialize` `deltas: true`): the history only when it
+  changed, and a session's turns from the first that changed. The history index is read once.
+- Resting the pointer on the notch opens the office after 1 s, with no click. The notch swells
+  at once and a line in the working agents' colours fills along its bottom.
+- The island fits the free menu bar beside the notch: it drops logos, then text, then moves under
+  the camera. A new question shows its card for 6 s, then shrinks until the pointer rests on it.
+- Each agent gets a `<hover_context>` block on its prompt (it runs in Hover, its bot, folder,
+  access, tools and the other agents in its folder) and the `hover` MCP server: `hover_show`,
+  `hover_ask` and `hover_office`.
+- Agent desktops: the check before a task skips `cua spaces ls` when Lume knows the VM (1 s to
+  0.23 s), the viewer link is fetched as soon as the desktop is up, the Screen panel shows a boot
+  animation, and Bigger opens the desktop in its own window. A viewer out of sight for a minute is
+  let go.
+- `--isolated` runs the Mac app normally on a throwaway profile; `scripts/measure-macos.sh` uses it.
+
+### Fixed
+
+- Kiro's usage: `kiro-cli chat --no-interactive /usage` sent "/usage" to the model as a prompt in
+  kiro-cli 3, so no numbers came back and each reading cost credits. Hover now asks `kiro-cli acp`
+  for the account's usage (`_kiro/account/getUsage`), with no prompt.
+- The island covered menu bar icons beside the notch.
+
 ## [5.0.4] - 2026-10-10 (nightly)
 
 A nightly build, published as a pre-release: it is not marked Latest, so the Latest release stays

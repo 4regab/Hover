@@ -304,6 +304,20 @@ starts them.
 `hostDiscord: true`: the host shows the Discord status itself (the Windows host does, as an OS
 binding), so the backend starts no Discord client and the status is shown once; without it the
 backend's client runs, as for the Mac host.
+`deltas: true` (the Mac host sends it): a `state` leaves out what the one before had
+(`internal/backend/delta.go`). Every `state` then has a number, `seq`. After the first one,
+a state has `delta: true` and `base`, the `seq` it builds on. It leaves out `history` when
+that is unchanged. Each session it already sent has `turnsFrom`: the host keeps that many of
+the session's turns from the state before, and `turns` holds the rest. A host that does not
+have state `base` sends `fullState`, and the next state is whole. The Swift host rebuilds the
+whole state (`App.whole`) and gives the office page the delta, which the page merges itself
+(`fromHost`). A page that can't merge it posts `needState` and gets the whole state again.
+
+`ready` checks every tool's install and sign-in, reads the usage, and sends a `state`. The
+Windows host sends it once at its start. The Mac host also sends it once, at launch, and not
+when its office page loads: the page loads only when the office is first opened and gets the
+latest state from the host. After the checks, only tools with nothing kept in `AgentOffers`
+are started to list their models (`Runtime.Discover`). `refresh` lists every tool again.
 
 **Tasks and chat** (`internal/backend/tasks.go`).
 
@@ -746,6 +760,7 @@ in a WKWebView), and it starts `hover-backend` (`cmd/hover-backend`) through
 | Dark mode | the menu bar item redraws when its `effectiveAppearance` changes |
 | Launch at Login | `SMAppService.mainApp` |
 | Agent browser | `AgentBrowser.swift`: a WKWebView per session, driven by `browser.go`'s calls, relayed by `internal/backend/browser_host.go` |
+| Hover context and tools | `internal/agents/harness.go`: the `<hover_context>` block on a conversation's prompt (ACP, Claude Code and OpenCode alike), and the `hover` MCP server on the browser's relay; `hover_show` reaches the page as `show` |
 | Screen panel | `Screen.swift`: ScreenCaptureKit |
 
 ## Where to change things

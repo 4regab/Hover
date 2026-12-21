@@ -160,7 +160,7 @@ final class SettingsModel: ObservableObject {
     static let defaultTools = order.map { ToolStatus(id: $0, name: Marks.name($0)) }
 
     init() {
-        login = !smoke && SMAppService.mainApp.status == .enabled
+        login = !isolated && SMAppService.mainApp.status == .enabled
         notifications = UserDefaults.standard.bool(forKey: "notifications")
     }
 
@@ -234,14 +234,14 @@ final class SettingsModel: ObservableObject {
         request(["type": "saveSettings", "tools": [["id": id, "access": p.access, "idle": p.idle, "hideSteps": p.hideSteps] as [String: Any]]])
     }
     func setLogin(_ on: Bool) {
-        guard !smoke else { login = on; return }
+        guard !isolated else { login = on; return }
         do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } }
         catch { NSAlert(error: error).runModal() }
         login = SMAppService.mainApp.status == .enabled
     }
     func setNotifications(_ on: Bool) {
         notifications = on
-        guard !smoke else { return }
+        guard !isolated else { return }
         UserDefaults.standard.set(on, forKey: "notifications")
         if on { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
     }

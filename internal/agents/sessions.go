@@ -121,6 +121,8 @@ func NewKiroSessions(make func(core.AgentTool) RunTask, history *core.AgentHisto
 func NewKiroSessionsWithClock(make func(core.AgentTool) RunTask, history *core.AgentHistory, now func() core.Stamp) *KiroSessions {
 	k := &KiroSessions{make: make, history: history, now: now}
 	k.limit.Store(MaxRunning)
+	// The office's sessions, for the harness (harness.go): the first ones made.
+	liveSessions.CompareAndSwap(nil, k)
 	return k
 }
 

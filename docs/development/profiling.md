@@ -27,6 +27,28 @@ On CI's Windows runner, which has no GPU (the office is drawn by WARP, a softwar
 - With the app window open: about 600 MB private, about 290 MB working set. Label numbers from a
   machine like this "WARP"; a real GPU differs.
 
+## macOS
+
+`scripts/measure-macos.sh` runs the built app on a throwaway profile (`--isolated`) and prints
+each process's footprint (`phys_footprint`, Activity Monitor's Memory column), the median of
+three runs. That includes the agents Hover started and WebKit's helpers. `--open` measures
+with the office open. `--seed DIR` copies files into each run's data folder first; a
+`settings.json` from an earlier run gives a returning user, whose tools' models are already
+known. Keep the screen unlocked for `--open`: a locked screen hides the office, and it draws
+nothing.
+
+Measured on an M5 Pro with Kiro and Codex installed and signed in, 12 s after launch:
+
+| Notch at rest | Total | What |
+|---|---:|---|
+| 5.0.24, returning user | 810 MB | Hover 47, the office's WebKit processes 158, Kiro and Codex started to list their models (and their sandbox) about 590 |
+| Office loaded when first opened, returning user | 59 MB | Hover 43, backend 10, one WebKit GPU process 4 |
+| Office loaded when first opened, first run | about 670 MB | The tools are still started once, to list their models |
+
+With the office open (returning user), WebKit holds about 390 MB (WebContent about 240,
+GPU about 150). Opened once and folded (`--fold 4`), the total is about 290 MB until the
+page is let go 45 s after folding, then about 68 MB.
+
 ## Voice
 
 Measure Cloud and Local separately. Local's helper (Phonon's Python) is a child of Hover, so

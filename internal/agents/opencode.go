@@ -241,6 +241,10 @@ type ocSaid struct {
 
 // ocTurn is one turn: the session it is in, the message it sent, and what it has seen.
 type ocTurn struct {
+	// tag is the Hover session's key (the harness's context is made for it); nil for a run
+	// that is no session's.
+	tag      *string
+	fresh    bool
 	folder   string
 	options  core.AgentOptions
 	progress func(KiroPhase)
@@ -459,12 +463,12 @@ func (h *OpenCodeHost) Shutdown(why string) { h.end(nil, why, "OpenCode stopped.
 // Run runs one turn: a new conversation, or the one resume names. Never fails outright.
 // Blocks: run it off the UI goroutine.
 func (h *OpenCodeHost) Run(folder, prompt string, progress func(KiroPhase), ct *Cancel, resume *string, events func(KiroEvent), access *string) KiroResult {
-	return h.run(folder, prompt, progress, ct, resume, events, access)
+	return h.run(folder, prompt, progress, ct, resume, events, access, nil)
 }
 
 func (h *OpenCodeHost) Runner() RunTask {
 	return func(a RunArgs) KiroResult {
-		return h.Run(a.Folder, a.Prompt, a.Progress, a.Ct, a.Resume, a.Events, a.Access)
+		return h.run(a.Folder, a.Prompt, a.Progress, a.Ct, a.Resume, a.Events, a.Access, tagOf(&a))
 	}
 }
 
@@ -490,7 +494,7 @@ func ocKindName(e *OcErr) string {
 
 // MARK: A run
 
-func (h *OpenCodeHost) run(folder, prompt string, progress func(KiroPhase), ct *Cancel, resume *string, events func(KiroEvent), access *string) KiroResult {
+func (h *OpenCodeHost) run(folder, prompt string, progress func(KiroPhase), ct *Cancel, resume *string, events func(KiroEvent), access, tag *string) KiroResult {
 	if !UsableFolder(folder) {
 		return NewResult(core.Failed, "That folder isn’t there any more. Choose another one.")
 	}
@@ -527,7 +531,7 @@ func (h *OpenCodeHost) run(folder, prompt string, progress func(KiroPhase), ct *
 	turn := &ocTurn{folder: folder, options: o, progress: progress, events: events, token: ct, related: map[string]bool{}, done: newDone(),
 		connected: make(chan struct{}), stream: NewCancel(), lastEvent: time.Now(), open: map[string]*Cancel{}, resolved: map[string]bool{},
 		said:  ocSaid{partOrder: map[string][]string{}, text: map[string]string{}, roles: map[string]string{}, steps: map[string]core.KiroStep{}, began: map[string]time.Time{}},
-		phase: Starting, denyAll: access != nil && *access == "none", thoughtSent: map[string]time.Time{}, began: time.Now()}
+		phase: Starting, denyAll: access != nil && *access == "none", thoughtSent: map[string]time.Time{}, began: time.Now(), tag: tag}
 	ocDiagLine(fmt.Sprintf("run begins: folder %q resume %s access %s model %s effort %s agent %s read_only %t approval %v sandbox wanted %t os %s",
 		folder, dbgStr(resume), dbgStr(access), dbgStr(o.Model), dbgStr(o.Effort), dbgStr(o.Agent), o.ReadOnly, o.Approval, SandboxWanted(), runtime.GOOS))
 	var pump chan struct{}
@@ -674,6 +678,7 @@ func (h *OpenCodeHost) turn(prompt string, ct *Cancel, resume *string, o core.Ag
 		}
 		turn.mu.Lock()
 		turn.sid = id
+		turn.fresh = true
 		turn.mu.Unlock()
 	}
 	sid := turn.getSid()
@@ -724,7 +729,20 @@ func (h *OpenCodeHost) turn(prompt string, ct *Cancel, resume *string, o core.Ag
 	turn.mu.Lock()
 	turn.messageID = NewMessageID()
 	turn.mu.Unlock()
-	body := []core.Prop{core.P("messageID", core.JStr(turn.mid())), core.P("parts", core.JArr(core.JObj(core.P("type", core.JStr("text")), core.P("text", core.JStr(strings.TrimSpace(prompt))))))}
+	parts := []core.JSON{core.JObj(core.P("type", core.JStr("text")), core.P("text", core.JStr(strings.TrimSpace(prompt))))}
+	// Who it is in Hover, ahead of the prompt (harness.go). OpenCode's MCP servers are one
+	// set for every session, so it has no hover tools; the context says what it has.
+	access := o.AccessID(ReadOnlyWorks(core.OpenCode))
+	if turn.denyAll {
+		access = "none"
+	}
+	turn.mu.Lock()
+	fresh := turn.fresh
+	turn.mu.Unlock()
+	if ctx := HarnessFor(turn.tag, core.OpenCode, turn.folder, access, h.servers(), fresh); ctx != "" {
+		parts = append([]core.JSON{core.JObj(core.P("type", core.JStr("text")), core.P("text", core.JStr(ctx)), core.P("synthetic", core.JBool(true)))}, parts...)
+	}
+	body := []core.Prop{core.P("messageID", core.JStr(turn.mid())), core.P("parts", core.JArr(parts...))}
 	if model != nil {
 		body = append(body, core.P("model", core.JObj(core.P("providerID", core.JStr(model.Provider)), core.P("modelID", core.JStr(model.Model)))))
 		// Only a variant this model has; never one made up.

@@ -7,6 +7,10 @@ import Carbon
 import Darwin
 
 let smoke = CommandLine.arguments.contains("--smoke-test")
+/// A normal run on a throwaway profile (`--isolated`, as scripts/measure-macos.sh starts it):
+/// HOVER_DATA_DIR inside HOVER_SANDBOX_ROOT and a key file there, never the user's
+/// ~/Library/Application Support/Hover or Keychain item. The smoke test is one too.
+let isolated = smoke || CommandLine.arguments.contains("--isolated")
 let environment = ProcessInfo.processInfo.environment
 let sandboxRoot = environment["HOVER_SANDBOX_ROOT"]
 
@@ -21,7 +25,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var voice: VoiceController?, voiceKey: EventHotKeyRef?, escapeKey: EventHotKeyRef?, voiceHeld = false
     var settingsSnapshot: [String: Any]?, firstPreferencesHandled = false, hoverNeedsExit = false
     var hoverOpens = true, previous: NSRunningApplication?, lastInside = Date(), latest: [String: Any]?, smokeFinished = false
-    var openedByHover = false, hoverSince: Date?, ended: (tool: String, task: String, ok: Bool, until: Date)?
+    var openedByHover = false, askedFull = false, hoverSince: Date?, ended: (tool: String, task: String, ok: Bool, until: Date)?
     func applicationDidFinishLaunching(_ note: Notification) {
         if let i = CommandLine.arguments.firstIndex(of: "--voice-probe"), CommandLine.arguments.count > i + 1 {
             let rest = CommandLine.arguments.dropFirst(i + 1)
@@ -30,8 +34,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         do {
             resources = Bundle.main.resourceURL!
-            if smoke {
-                guard let root = sandboxRoot, let folder = environment["HOVER_DATA_DIR"], folder.hasPrefix(root + "/") else { throw HostError(message: "Run smoke tests only through scripts/test-macos.sh.") }
+            if isolated {
+                guard let root = sandboxRoot, let folder = environment["HOVER_DATA_DIR"], folder.hasPrefix(root + "/") else { throw HostError(message: "Run test builds only through scripts/test-macos.sh or scripts/measure-macos.sh.") }
                 dataFolder = URL(fileURLWithPath: folder, isDirectory: true)
             } else { dataFolder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Hover", isDirectory: true) }
             try FileManager.default.createDirectory(at: dataFolder, withIntermediateDirectories: true)
@@ -39,12 +43,28 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
             screen.deliver = { [weak self] m in self?.office.deliver(m); self?.dashboardOffice?.deliver(m) }
             browsers.reply = { [weak self] m in self?.backend.send(m) }
             browsers.deliver = { [weak self] m in self?.office.deliver(m); self?.dashboardOffice?.deliver(m) }
+            spaceViewers.loaded = { [weak self] id, on in
+                let m: [String: Any] = ["type": "spaceLoaded", "space": id, "on": on]
+                self?.office.deliver(m); self?.dashboardOffice?.deliver(m)
+            }
+            // The agent's desktop in its own window was closed: Hover is a window then, on
+            // that desk's Screen panel, where the desktop shows live again.
+            spaceViewers.windowClosed = { [weak self] id, session in
+                guard let self else { return }
+                let m: [String: Any] = ["type": "spaceWindowed", "space": id, "on": false]
+                self.office.deliver(m); self.dashboardOffice?.deliver(m)
+                self.openDashboard(then: ["type": "restore", "desk": session, "tab": "screen"])
+            }
             settings = SettingsWindow()
             settings.model.send = { [weak self] m in self?.backend.send(m) }
             settings.model.openOffice = { [weak self] in self?.settings.window.orderOut(nil); self?.expand(true, keyboard: true) }
             settings.model.refreshUsage = { [weak self] in self?.refresh() }
             let key = try historyKey(dataFolder: dataFolder)
             makeNotch()
+            // The backend's start-up work (the tools' checks, the usage, the first state) is
+            // asked for here, once, as the Windows host does: the office page loads only when
+            // it is first opened, and gets the latest state then.
+            backend.send(["type": "ready"])
             if smoke {
                 // The sandbox's restricted PATH is the point of the test; no shell probe.
                 try backend.start(resources: resources, dataFolder: dataFolder, key: key, env: environment)
@@ -58,6 +78,14 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     let page: SettingsModel.Page = name == "general" ? .general : name == "usage" ? .usage : name == "computer-use" ? .computerUse : name == "voice" ? .voice
                         : SettingsModel.order.contains(name) ? .tool(name) : .start
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.presentSettings(page) }
+                }
+                // For measuring the office open (scripts/measure-macos.sh --open).
+                if isolated && CommandLine.arguments.contains("--open-office") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.expand(true) }
+                    // --fold-after N: folded again N s later, to measure the office at rest once used.
+                    if let i = CommandLine.arguments.firstIndex(of: "--fold-after"), let n = Double(CommandLine.arguments.dropFirst(i + 1).first ?? "") {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1 + n) { [weak self] in self?.expand(false) }
+                    }
                 }
                 // The notch and menu bar show at once; the backend waits for the
                 // login shell's PATH (at most a few seconds) and the office's
@@ -80,6 +108,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         office = Office(resources: resources, dataFolder: dataFolder, dashboard: false)
         office.message = { [weak self] m in self?.handle(m) }
         notch.attach(office.web)
+        office.replaced = { [weak self] web in self?.notch.attach(web) }
         // Over the open office while Finder or Dock drags pass: it takes their drop.
         if let content = notch.window.contentView {
             let drop = NotchDropView(frame: content.bounds); drop.autoresizingMask = [.width, .height]
@@ -89,7 +118,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         notch.island.onClick = { [weak self] in self?.expand(true, keyboard: true) }
         notch.island.onAnswer = { [weak self] answer in self?.answerFromNotch(answer) }
-        if smoke { notch.setOpen(true, animated: false) }
+        if smoke { notch.setOpen(true, animated: false); office.load(); office.setVisible(true) }
     }
     func makeVoice() {
         let v = VoiceController()
@@ -142,6 +171,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self.expand(false)
         }
     }
+    /// How long the pointer rests on the notch before the office opens by itself.
+    static let hoverDelay: TimeInterval = 1
     func pollPointer(at point: NSPoint, buttons: Int) {
         teleport.poll(point, buttons: buttons)
         notch.track(point)
@@ -153,12 +184,19 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !notch.expanded {
             notch.hovered = inside
             guard inside else { hoverSince = nil; return }
+            // The pointer at the notch: the page starts loading during the dwell.
+            office.load()
             // Ctrl held restarts the dwell, so a browser tab under the notch can be reached; the office comes after Ctrl is let go and the pointer rests (as on Windows).
             if NSEvent.modifierFlags.contains(.control) { notch.hovered = false; hoverSince = nil; return }
+            // Resting on the notch opens it, no click needed: it swells at once and a line
+            // fills along its bottom for hoverDelay, so a pointer only crossing the menu bar
+            // (or one that changes its mind) leaves before anything opens. A click opens it
+            // at once. A question waiting keeps the island (as on Windows): Review opens it.
+            // A held button (a drag) waits: the dwell starts once it is let go.
+            guard hoverOpens && buttons == 0 && notch.state.kind != .waiting else { hoverSince = nil; notch.charge(nil); return }
             let since = hoverSince ?? Date(); hoverSince = since
-            // A short dwell, so a pointer crossing the menu bar doesn't open the office.
-            // A question waiting keeps the island (as on Windows): Review opens it.
-            if hoverOpens && buttons == 0 && notch.state.kind != .waiting && Date().timeIntervalSince(since) >= 0.12 {
+            notch.charge(since, over: Self.hoverDelay)
+            if Date().timeIntervalSince(since) >= Self.hoverDelay {
                 expand(true); openedByHover = true
             }
         } else if inside { lastInside = Date() }
@@ -226,8 +264,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard notch.expanded != on else { if on && keyboard { openedByHover = false; focusOffice() }; return }
         if on { previous = NSWorkspace.shared.frontmostApplication; openedByHover = false }
         notch.hovered = false
+        if on { office.load() }
         notch.setOpen(on, animated: !smoke)
-        office.deliver(["type": "visible", "on": on]); lastInside = Date()
+        office.setVisible(on); lastInside = Date()
         if on && keyboard { focusOffice() }
         if !on {
             browsers.detach(from: office.web); spaceViewers.detach(from: office.web)
@@ -371,14 +410,15 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if dashboardOffice == nil, let w = dashboard {
             let view = Office(resources: resources, dataFolder: dataFolder, dashboard: true); view.message = { [weak self] m in self?.handle(m) }
             w.contentView = view.web; dashboardOffice = view
+            view.load()
             if let latest { view.deliver(latest) }
         }
         if let restore { dashboardOffice?.later(restore) }
-        dashboardOffice?.deliver(["type": "visible", "on": true]); NSApp.activate(ignoringOtherApps: true); dashboard?.makeKeyAndOrderFront(nil)
+        dashboardOffice?.setVisible(true); NSApp.activate(ignoringOtherApps: true); dashboard?.makeKeyAndOrderFront(nil)
     }
     func windowWillClose(_ notification: Notification) {
         if let web = dashboardOffice?.web { browsers.detach(from: web); spaceViewers.detach(from: web) }
-        dashboardOffice?.deliver(["type": "visible", "on": false])
+        dashboardOffice?.setVisible(false)
         // A closed window kept its WebGL scene and web process. The page's script handler holds the page, so it is removed
         // for the page to be freed.
         dashboardOffice?.web.configuration.userContentController.removeScriptMessageHandler(forName: "hover")
@@ -393,7 +433,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !settings.window.isVisible { settings.model.request(["type": "getSettings"]) }
         settings.show(page)
     }
-    func receivePreferences(_ m: [String: Any], allowPrompt: Bool = !smoke) {
+    func receivePreferences(_ m: [String: Any], allowPrompt: Bool = !isolated) {
         guard settings.model.receive(m) else { return }
         hoverOpens = settings.model.hover
         menuBar?.enabled = settings.model.quotaItems
@@ -424,7 +464,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func handle(_ m: [String: Any]) {
         switch m["type"] as? String {
         case "ready":
-            backend.send(m)
+            // Not the backend's: it was asked once at launch, and the page got the latest
+            // state from its Office.
             // A page made again finds the browsers where they are.
             for b in browsers.states() { office.deliver(b); dashboardOffice?.deliver(b) }
             if smoke { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.checkSmoke() } }
@@ -442,6 +483,25 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
             var restore: [String: Any] = ["type": "restore"]
             if let open = m["open"] as? [String: Any] { restore.merge(open) { $1 } }
             openDashboard(then: restore)
+        // Bigger on the agent's desktop: in a window of its own, and Hover out of the way
+        // (the notch folds, Hover's window closes, freeing its page) until that window closes.
+        case "spaceWindow":
+            guard !smoke, let id = m["space"] as? String, let session = (m["id"] as? NSNumber)?.intValue else { return }
+            let fromDashboard = m["dashboard"] as? Bool == true
+            guard let web = fromDashboard ? dashboardOffice?.web : office.web else { return }
+            if m["focus"] as? Bool == true { spaceViewers.popOut(id, url: nil, title: "", session: session, from: nil); return }
+            var from: CGRect?
+            if let r = m["rect"] as? [String: Any], let x = (r["x"] as? NSNumber)?.doubleValue, let y = (r["y"] as? NSNumber)?.doubleValue,
+               let w = (r["w"] as? NSNumber)?.doubleValue, let h = (r["h"] as? NSNumber)?.doubleValue, let win = web.window {
+                let k = (r["vw"] as? NSNumber).map { web.bounds.width / CGFloat(max(1, $0.doubleValue)) } ?? 1
+                let local = CGRect(x: x * k, y: y * k, width: w * k, height: h * k)
+                let flipped = web.isFlipped ? local : CGRect(x: local.minX, y: web.bounds.height - local.maxY, width: local.width, height: local.height)
+                from = win.convertToScreen(web.convert(flipped, to: nil))
+            }
+            spaceViewers.popOut(id, url: m["url"] as? String, title: m["title"] as? String ?? "Agent", session: session, from: from)
+            let note: [String: Any] = ["type": "spaceWindowed", "space": id, "on": true]
+            office.deliver(note); dashboardOffice?.deliver(note)
+            if fromDashboard { dashboard?.close() } else { expand(false, restoreFocus: false) }
         // The agent's own desktop (a Cua Space): its viewer over the Screen panel.
         case "spaceOverlay":
             guard let id = m["space"] as? String else { return }
@@ -507,11 +567,14 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         switch m["type"] as? String {
         case "initialized": settings.model.request(["type": "getSettings"])
         case "state":
-            latest = m
+            guard let full = whole(m) else { return }
+            let delta = m["delta"] as? Bool == true ? m : nil
+            latest = full
+            let m = full
             let ids = Set((m["sessions"] as? [[String: Any]] ?? []).compactMap { ($0["id"] as? NSNumber)?.intValue })
             browsers.keep(ids)
             spaceViewers.keep(Set((m["sessions"] as? [[String: Any]] ?? []).compactMap { ($0["space"] as? [String: Any])?["name"] as? String }))
-            office.deliver(m); dashboardOffice?.deliver(m)
+            office.deliver(m, delta: delta); dashboardOffice?.deliver(m, delta: delta)
             settings.model.receiveState(m)
             voice?.state = m
             updateIsland()
@@ -539,8 +602,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
         case "readClaudeCredentials":
             // Only requested after the user opts into the Claude usage reader.
-            // Test mode never accesses any real Keychain entry.
-            if smoke { backend.send(["type": "claudeCredentials"]); break }
+            // Test runs never access any real Keychain entry.
+            if isolated { backend.send(["type": "claudeCredentials"]); break }
             DispatchQueue.global(qos: .utility).async { [weak self] in
                 let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "Claude Code-credentials", kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
                 var item: CFTypeRef?
@@ -555,9 +618,35 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case "toast":
             // A voice task the backend turned down says so on the voice card.
             if voice?.backendToast(m["text"] as? String ?? "") != true { office.deliver(m); dashboardOffice?.deliver(m) }
+        // An agent's hover_show: the desk's tab, kept until the page is there to open it.
+        case "show": office.later(m); dashboardOffice?.later(m)
         case "backendFailure": fatal(m["text"] as? String ?? "Backend stopped")
         default: office.deliver(m); dashboardOffice?.deliver(m)
         }
+    }
+    /// The state whole, from one the backend sent with what didn't change left out
+    /// (sentState in internal/backend/delta.go) and the state before. nil when it doesn't
+    /// build on the state Hover has: a whole one is asked for, and comes next.
+    func whole(_ m: [String: Any]) -> [String: Any]? {
+        guard m["delta"] as? Bool == true else { askedFull = false; return m }
+        guard !askedFull else { return nil }
+        let ask: () -> [String: Any]? = { [weak self] in self?.askedFull = true; self?.backend.send(["type": "fullState"]); return nil }
+        guard let base = latest, let seq = (base["seq"] as? NSNumber)?.intValue, (m["base"] as? NSNumber)?.intValue == seq else { return ask() }
+        var full = m; full["delta"] = nil; full["base"] = nil
+        if full["history"] == nil { full["history"] = base["history"] }
+        var before: [Int: [Any]] = [:]
+        for s in base["sessions"] as? [[String: Any]] ?? [] { if let id = (s["id"] as? NSNumber)?.intValue { before[id] = s["turns"] as? [Any] ?? [] } }
+        var sessions: [[String: Any]] = []
+        for var s in m["sessions"] as? [[String: Any]] ?? [] {
+            if let from = (s["turnsFrom"] as? NSNumber)?.intValue {
+                guard let id = (s["id"] as? NSNumber)?.intValue, let old = before[id], from >= 0, old.count >= from else { return ask() }
+                s["turns"] = Array(old.prefix(from)) + (s["turns"] as? [Any] ?? [])
+                s["turnsFrom"] = nil
+            }
+            sessions.append(s)
+        }
+        full["sessions"] = sessions
+        return full
     }
     func validateLocalFiles() throws {
         guard let root = sandboxRoot else { throw HostError(message: "Missing sandbox") }

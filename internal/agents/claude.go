@@ -753,9 +753,17 @@ func (h *ClaudeHost) turn(turn *claudeTurn, prompt string, resume *string, o cor
 	if sid != nil && turn.events != nil {
 		turn.events(KiroEvent{SessionID: sp(*sid)})
 	}
+	content := []core.JSON{core.JObj(core.P("type", core.JStr("text")), core.P("text", core.JStr(strings.TrimSpace(prompt))))}
+	// Who it is in Hover, ahead of the prompt: on a new conversation, and when it changed.
+	access := o.AccessID(ReadOnlyWorks(core.Claude))
+	if turn.denyAll {
+		access = "none"
+	}
+	if ctx := HarnessFor(tag, core.Claude, turn.folder, access, servers, resume == nil || lost); ctx != "" {
+		content = append([]core.JSON{core.JObj(core.P("type", core.JStr("text")), core.P("text", core.JStr(ctx)))}, content...)
+	}
 	message := core.JObj(core.P("type", core.JStr("user")), core.P("message", core.JObj(core.P("role", core.JStr("user")),
-		core.P("content", core.JArr(core.JObj(core.P("type", core.JStr("text")), core.P("text", core.JStr(strings.TrimSpace(prompt))))))),
-	), core.P("parent_tool_use_id", core.JNull), core.P("session_id", core.JStr("")))
+		core.P("content", core.JArr(content...)))), core.P("parent_tool_use_id", core.JNull), core.P("session_id", core.JStr("")))
 	var ended claudeEnded
 	if !proc.write(message) {
 		ended = claudeEnded{gone: sp(claudeName + " stopped.")}

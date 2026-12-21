@@ -19,6 +19,7 @@
 
 <p align="center">
   <a href="#install">Install</a> ·
+  <a href="#hover-for-macos-5026">macOS 5.0.26</a> ·
   <a href="#getting-started">Getting started</a> ·
   <a href="#voice">Voice</a> ·
   <a href="#privacy-and-security">Privacy</a> ·
@@ -32,13 +33,54 @@ https://github.com/user-attachments/assets/8c7b498f-4b31-4d88-8861-74a28c711347
 
 Hover is a desktop app for Windows, Linux and macOS. It lives in a slim black island at the top
 centre of your main display (on a Mac, around the camera notch). At rest, the island shows the AI quotas you switched on, the
-agents at work, or a question an agent is waiting on. Hover over it, click it or press
+agents at work, or a question an agent is waiting on. Rest the pointer on it for a second, click it or press
 `Alt+N` (Option-N on a Mac) to open the **Agent office**. There, each task is a bot at a desk in a small 3D
 office. On a Mac the quotas sit in the menu bar instead, because the notch leaves no room.
 
 The agents run in the background in the folder you choose, up to three at once. Hover
 never opens a terminal for them. Every session is kept, encrypted, so you can pick any of
 them up later.
+
+## Hover for macOS 5.0.26
+
+This release (branch `MacOS(Sci)`, tag `MacOSv5.0.26`) is about the Mac app: it uses far less
+memory, opens faster, fits the menu bar, and its agents know where they are. Measured on an
+Apple silicon MacBook Pro with Kiro and Codex signed in:
+
+| | Before (5.0.24) | Now |
+|---|---:|---:|
+| Memory with the notch at rest | about 810 MB | about 55 MB |
+| Office open | about 1 GB | about 450 MB |
+| Office closed again, after 45 s | held until quit | about 70 MB |
+| Backend ready after launch | — | under 0.6 s |
+
+**What changed**
+
+- **Nothing heavy starts until you need it.** The office page (a 3D scene in a web view) loads
+  when the pointer reaches the notch, not at launch, and is let go 45 s after it closes. Agents
+  are no longer started at launch just to list their models: what they offered last time is kept.
+- **Open by resting the pointer.** The notch swells under the pointer and a line fills along its
+  bottom, in the colours of the agents at work. After a second the office opens, no click needed.
+  Moving away cancels it. A click or Option-N still opens it at once.
+- **It never covers your menu bar.** The island measures the free room beside the notch and
+  shrinks to fit: fewer logos, a shorter line, or moving under the camera. A new question shows
+  its whole card for six seconds, then folds to "Needs you" until you rest the pointer on it.
+- **Agents know they are in Hover.** Each agent is told its bot's name, its folder and access,
+  what you see, its tools and the other agents in its folder. Ask Codex what it runs in and it
+  says "Codex in Hover". Agents also get Hover's own tools: show you a file, the diff or their dev
+  server (`hover_show`), ask you a multiple-choice question in the notch (`hover_ask`), and see
+  who else is at work (`hover_office`).
+- **Kiro usage works again.** Hover reads your Kiro credits straight from `kiro-cli` in about a
+  second. It used to send `/usage` to the model as a prompt, which read no numbers and cost credits.
+- **Agent desktops start sooner and look better.** The check before each task is four times
+  faster, the viewer link is ready when the desktop is, and a small animated screen shows the
+  steps and the time so far while the VM boots. **Bigger** opens the desktop in its own window;
+  closing it brings Hover back as a window.
+- **Smaller updates.** The backend sends the office only what changed, not the whole history and
+  every turn, on each streamed word.
+
+Install it from source (below): `scripts/build-macos.sh`, then move
+`dist/macos-osx-arm64/Hover.app` to Applications. Your settings and history carry over.
 
 ## Features
 
@@ -56,6 +98,7 @@ them up later.
 | **Computer use** | macOS only, and off until you switch it on. Agents drive other apps in the background through Cua Driver, without moving your pointer or taking focus. Settings installs it and asks for its permissions. |
 | **Agent desktops** | macOS 26 or later on Apple silicon, off until you switch it on. Each project gets its own Cua Space, a macOS VM its agents work in instead of your screen. Drag an app or files onto the notch to send them there. |
 | **Agent browser** | macOS. Agents get a browser they can open pages in, read, click and type in; you see it in the desk card's Browser tab. |
+| **Hover context and tools** | Each agent is told it runs in Hover: its bot's name, its folder and access, what you see, the tools Hover gave it and the other agents in its folder. On macOS and Linux it also gets Hover's own tools: open a desk tab for you (a file, the diff, its dev server), ask you a multiple-choice question in the notch, and see who else is at work. |
 | **Agent setup** | macOS. One click installs an agent with its maker's own installer and opens its sign-in. |
 | **Discord status** | Off until you switch it on in Settings → Integrations. Your Discord status reads "Playing Hover", with how many agents are working and which ones. Task names are never shared. The Discord app has to be open on the same computer. |
 | **Reply, queue, pause** | Replies sent during a run wait their turn. Pause stops the current answer, and the next queued reply starts once the agent confirms. |
@@ -82,7 +125,7 @@ Download the latest build from [Releases](https://github.com/4regab/Hover/releas
 | Windows 10/11 (x64) | `Hover-Setup-<version>.exe`. It installs over a 2.x or a 5.x install in place and keeps your data. Windows 10 version 2004 or newer. |
 | Ubuntu 22.04+ and Debian-based (x64) | `hover_<version>_amd64.deb` |
 | Other Linux (x64) | `hover-<version>-linux-x86_64.tar.gz`, or [build from source](#build-from-source) |
-| macOS 14+ (Apple Silicon or Intel) | `Hover-<version>-macos-arm64.dmg` (Apple silicon) or `Hover-<version>-macos-x64.dmg` (Intel). Open it and drag Hover to Applications. It isn't notarized yet, so open it the first time with right-click → Open. See [docs/MACOS.md](docs/MACOS.md). |
+| macOS 14+ (Apple Silicon or Intel) | `Hover-<version>-macos-arm64.dmg` (Apple silicon) or `Hover-<version>-macos-x64.dmg` (Intel). Open it and drag Hover to Applications. It isn't notarized yet, so open it the first time with right-click → Open. See [docs/MACOS.md](docs/MACOS.md). For 5.0.26, [build it from source](#build-from-source). |
 
 Hover then lives in the tray (the menu bar on a Mac). Only one copy runs at a time: starting it again opens the
 dashboard of the copy that is already running.
@@ -105,7 +148,7 @@ opens the tool's own sign-in; Hover never sees the credentials.
 
 ## Getting started
 
-1. Open the office: hover over the notch, click it, or press `Alt+N` (Option-N on a Mac).
+1. Open the office: rest the pointer on the notch, click it, or press `Alt+N` (Option-N on a Mac).
 2. Press the circle at the bottom left, pick an agent, and choose a folder.
 3. Choose its tool access: **Full**, **Ask first**, **Ask always** or **Read only**.
 4. Type the task and press Enter.
@@ -203,8 +246,8 @@ There is no account, server or analytics.
   - Groq, in Cloud mode;
   - the cleanup service.
 
-  The Kiro quota runs `kiro-cli /usage` on your PC, and the Codex quota reads Codex's own
-  logs.
+  The Kiro quota asks `kiro-cli acp` for your account's usage on your PC (no prompt is
+  sent), and the Codex quota reads Codex's own logs.
 - **Discord status.** Only when you switch it on. Hover hands the Discord app on your computer
   a line like "2 agents working" and the agents' names, over the local connection Discord opens
   for this. Discord then shows it on your profile, as its Activity Privacy setting allows. Hover
@@ -235,7 +278,7 @@ There is no account, server or analytics.
 
 | | Windows 10/11 x64 | Linux x64 (Wayland) | macOS 14+ |
 |---|---|---|---|
-| Notch, office, Settings | ✓ | ✓ on a compositor with layer-shell (KDE Plasma, Sway, Hyprland); not on GNOME's own, which has none | ✓ around the camera notch (unverified on a Mac) |
+| Notch, office, Settings | ✓ | ✓ on a compositor with layer-shell (KDE Plasma, Sway, Hyprland); not on GNOME's own, which has none | ✓ around the camera notch |
 | Quotas | on the notch | on the notch | in the menu bar |
 | Global shortcuts (`Alt+N`, voice) | ✓ | through the desktop's GlobalShortcuts portal (KDE, GNOME 48+, Hyprland); on Sway, bind `hover --toggle` | ✓ (Option-N, Control-Option-Space) |
 | Local speech (Phonon) | ✓ | ✓ (arm64 not tested yet) | off, Apple's on-device recognizer instead |
@@ -257,8 +300,9 @@ browser with its Browser tab, and one-click agent setup (macOS). Their switches 
 menu item that lets an agent ask other agents for help) are not offered on Windows either, as in the Go app; the small
 bots for an agent's own subagents show on every system.
 
-Where a feature is off, its switch says why. CI builds the Mac app; the native
-Swift UI, permission prompts, and real desktop behavior still need hands-on Mac validation. See [docs/MACOS.md](docs/MACOS.md).
+Where a feature is off, its switch says why. CI builds the Mac app. 5.0.26 was tested end to end
+on one Apple silicon Mac (launch, the notch, the office, real Kiro and Codex tasks, usage, agent
+desktops); an Intel Mac and the first-run permission prompts haven't been. See [docs/MACOS.md](docs/MACOS.md).
 
 ## Build from source
 
@@ -300,7 +344,13 @@ The version is the number in the `VERSION` file.
 ```sh
 # macOS (needs Xcode's command line tools: xcode-select --install; Node for the office page)
 scripts/build-macos.sh             # dist/macos-osx-arm64/Hover.app, signed ad hoc
+scripts/test-macos.sh              # smoke test: the built app on a throwaway profile
+scripts/measure-macos.sh           # memory of each process (--open: with the office open)
 ```
+
+To install your build, quit Hover and replace `/Applications/Hover.app` with
+`dist/macos-osx-arm64/Hover.app`. The test and measure scripts never touch your own settings,
+history or Keychain.
 
 The Mac app is Swift (`macos/`) around the web office (`web/office/`), on the Go backend
 `cmd/hover-backend`; `scripts/build-macos.sh` builds all three into `Hover.app` (`HOVER_ARCH=x64`

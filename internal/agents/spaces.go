@@ -424,6 +424,10 @@ func FrameOf(raw string) (string, Frame, bool) {
 	var fraction *float64
 	if strings.HasPrefix(line, "{") {
 		if d, err := core.ParseJSON(line); err == nil {
+			// A failed `cua spaces create --json` prints its error as JSON; say the error, not the JSON.
+			if e, ok := jsonError(d); ok {
+				return e, Frame{clipChars(e, 140), nil}, true
+			}
 			if n, ok := d.Get("fraction"); ok && n.Kind() == core.NumKind {
 				if f, err := strconv.ParseFloat(n.Compact(), 64); err == nil {
 					fraction = &f
@@ -458,6 +462,29 @@ func FrameOf(raw string) (string, Frame, bool) {
 		}
 	}
 	return l, Frame{clipChars(line, 140), fraction}, true
+}
+
+// jsonError is the error in a line cua printed as JSON: {"error": ..} itself, or the first
+// of its spaces that has one ({"spaces":[{"code":..,"error":..}]}, as cua 0.27 fails a create).
+func jsonError(d core.JSON) (string, bool) {
+	if d.Kind() != core.ObjKind {
+		return "", false
+	}
+	if e, ok := str(d, "error"); ok && strings.TrimSpace(e) != "" {
+		return strings.TrimSpace(e), true
+	}
+	if list, ok := d.Get("spaces"); ok && list.Kind() == core.ArrKind {
+		items, _ := list.Items()
+		for _, x := range items {
+			if x.Kind() != core.ObjKind {
+				continue
+			}
+			if e, ok := str(x, "error"); ok && strings.TrimSpace(e) != "" {
+				return strings.TrimSpace(e), true
+			}
+		}
+	}
+	return "", false
 }
 
 // spacesLastLine is the last non-empty line of some output, cut at 200.
@@ -823,6 +850,8 @@ type SpaceState struct {
 	Phase, Line string
 	Fraction    *float64
 	Error       *string
+	// Since is when this phase began: the Screen panel counts from it.
+	Since time.Time
 }
 
 var spacesMaps = struct {
@@ -832,10 +861,18 @@ var spacesMaps = struct {
 	folders map[string]string // each Space by name, and the folder it is for (the bridge only knows the name)
 	// Each desktop's viewer link, kept while its ticket lasts: opening the panel again (or
 	// another agent's of the same project) shows the same live view, not a reload.
-	viewers  map[string]viewerLink
+	viewers map[string]viewerLink
+	// opening is each viewer link being asked for now (`cua sb view` takes 3 to 6 s): a
+	// second ask waits for it.
+	opening  map[string]*viewerAsk
 	homes    map[string]string
 	forwards map[string]uint16
-}{states: map[string]SpaceState{}, gates: map[string]*sync.Mutex{}, folders: map[string]string{}, viewers: map[string]viewerLink{}, homes: map[string]string{}, forwards: map[string]uint16{}}
+}{states: map[string]SpaceState{}, gates: map[string]*sync.Mutex{}, folders: map[string]string{}, viewers: map[string]viewerLink{}, opening: map[string]*viewerAsk{}, homes: map[string]string{}, forwards: map[string]uint16{}}
+
+type viewerAsk struct {
+	done     chan struct{}
+	url, err string
+}
 
 type viewerLink struct {
 	url   string
@@ -853,6 +890,11 @@ func setSpace(folder string, s SpaceState) {
 	name := SpaceName(folder)
 	spacesMaps.Lock()
 	was, had := spacesMaps.states[name]
+	if had && was.Phase == s.Phase {
+		s.Since = was.Since
+	} else {
+		s.Since = time.Now()
+	}
 	spacesMaps.states[name] = s
 	spacesMaps.Unlock()
 	// A new phase at once; progress within one, a few times a second.
@@ -876,7 +918,7 @@ func spaceExplain(e string) string {
 }
 
 func newSpaceState(phase, line string, fraction *float64, err *string) SpaceState {
-	return SpaceState{phase, line, fraction, err}
+	return SpaceState{Phase: phase, Line: line, Fraction: fraction, Error: err}
 }
 
 // EnsureSpace is the project's Space, made or started before an agent's run, with
@@ -910,12 +952,22 @@ func EnsureSpace(folder string, ct *Cancel) *string {
 		return sp("Stopped.")
 	}
 	size := SpaceTarget()
-	ready := func() { setSpace(folder, newSpaceState("ready", "The project’s desktop is ready.", fp(1), nil)) }
-	// Lume knows whether the VM is on; Cua's list only knows it was made.
+	// Ready: its viewer's link is asked for at once, so the Screen panel doesn't wait the
+	// 3 to 6 s `cua sb view` takes once the desktop is up.
+	ready := func() {
+		setSpace(folder, newSpaceState("ready", "The project’s desktop is ready.", fp(1), nil))
+		go viewerURL(folder)
+	}
+	// Lume knows whether the VM is on; Cua's list only knows it was made. Cua's list takes
+	// about 0.8 s, and this runs before every task of the project: it is read only for a
+	// Space Lume doesn't know (a Linux one).
 	machine, haveVM := vm(name)
 	id := "local:" + name
-	lc, lt := SpacesRun(cua, 30*time.Second, "spaces", "ls", "--json")
-	known := lc == 0 && slices.ContainsFunc(ParseSpaceList(lt), func(x SpaceInfo) bool { return x.ID == id || x.Name == name })
+	known := false
+	if !(haveVM && machine.Exists) {
+		lc, lt := SpacesRun(cua, 30*time.Second, "spaces", "ls", "--json")
+		known = lc == 0 && slices.ContainsFunc(ParseSpaceList(lt), func(x SpaceInfo) bool { return x.ID == id || x.Name == name })
+	}
 	if haveVM && machine.Exists && machine.Running || !haveVM && known {
 		ready()
 		return nil
@@ -1034,14 +1086,55 @@ func Viewer(folder string) core.JSON {
 		return core.JObj(core.P("phase", core.JStr(st.Phase)), core.P("line", core.JStr(st.Line)),
 			core.P("fraction", core.JOptDouble(st.Fraction)), core.P("error", core.JOptStr(st.Error)))
 	}
+	u, why := viewerURL(folder)
+	if why != "" {
+		return errObj(why)
+	}
+	return core.JObj(core.P("phase", core.JStr("ready")), core.P("url", core.JStr(u)))
+}
+
+// viewerURL is the link to a Space's viewer, kept while its ticket lasts; else why there is
+// none. One `cua sb view` per desktop at a time: an ask while one runs waits for it. Blocks.
+func viewerURL(folder string) (string, string) {
+	cua := CuaCLI()
+	if cua == "" {
+		return "", "Cua’s desktop tools aren’t installed."
+	}
+	name := SpaceName(folder)
+	spacesMaps.Lock()
+	if v, ok := spacesMaps.viewers[name]; ok && v.until.After(time.Now()) {
+		spacesMaps.Unlock()
+		return v.url, ""
+	}
+	if w, ok := spacesMaps.opening[name]; ok {
+		spacesMaps.Unlock()
+		<-w.done
+		return w.url, w.err
+	}
+	w := &viewerAsk{done: make(chan struct{})}
+	spacesMaps.opening[name] = w
+	spacesMaps.Unlock()
+	w.url, w.err = openViewer(cua, folder)
+	spacesMaps.Lock()
+	delete(spacesMaps.opening, name)
+	// Kept only while the desktop is still up: one turned off meanwhile gets a new link.
+	if st, ok := spacesMaps.states[name]; w.err == "" && ok && st.Phase == "ready" {
+		spacesMaps.viewers[name] = viewerLink{w.url, time.Now().Add(11 * time.Hour)}
+	}
+	spacesMaps.Unlock()
+	close(w.done)
+	return w.url, w.err
+}
+
+func openViewer(cua, folder string) (string, string) {
 	code, text := SpacesRun(cua, 45*time.Second, "sb", "view", SpaceID(folder), "--no-open", "--ttl", "12h")
 	u, found := ViewerURL(text)
 	if !found || code != 0 {
-		return errObj(orLine(spacesLastLine(text), "The desktop’s viewer didn’t open."))
+		return "", orLine(spacesLastLine(text), "The desktop’s viewer didn’t open.")
 	}
 	scheme, host, port, rest, ok := SplitURL(u)
 	if !ok || !LocalHost(host) {
-		return errObj("The viewer isn’t on this Mac.")
+		return "", "The viewer isn’t on this Mac."
 	}
 	// On the VM's own address the page isn't a secure context, and the viewer falls back to
 	// PNG frames (no video, no audio, no clipboard); through localhost it streams.
@@ -1052,10 +1145,7 @@ func Viewer(folder string) core.JSON {
 			u = fmt.Sprintf("%s://127.0.0.1:%d%s", scheme, p, rest)
 		}
 	}
-	spacesMaps.Lock()
-	spacesMaps.viewers[name] = viewerLink{u, time.Now().Add(11 * time.Hour)}
-	spacesMaps.Unlock()
-	return core.JObj(core.P("phase", core.JStr("ready")), core.P("url", core.JStr(u)))
+	return u, ""
 }
 
 // localForward is one loopback port per desktop's viewer, joined byte for byte to the VM's

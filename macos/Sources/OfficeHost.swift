@@ -4,7 +4,7 @@ import Security
 
 // The office's bridge to the page and the backend, apart from the app delegate so the
 // background E2E harness (tests/macos/e2e) runs the same classes with no window.
-// Uses the entry point's smoke, environment and sandboxRoot.
+// Uses the entry point's smoke, isolated, environment and sandboxRoot.
 struct HostError: LocalizedError {
     let message: String
     var errorDescription: String? { message }
@@ -12,8 +12,8 @@ struct HostError: LocalizedError {
 
 // Keychain errors fail closed. An inaccessible old key is never replaced.
 func historyKey(dataFolder: URL) throws -> Data {
-    if smoke {
-        guard let root = sandboxRoot, dataFolder.path.hasPrefix(root + "/") else { throw HostError(message: "Smoke tests require the sandbox runner.") }
+    if isolated {
+        guard let root = sandboxRoot, dataFolder.path.hasPrefix(root + "/") else { throw HostError(message: "Test runs require the sandbox runner.") }
         let file = dataFolder.appendingPathComponent("test.key")
         if FileManager.default.fileExists(atPath: file.path) { return try Data(contentsOf: file) }
         var bytes = Data(count: 32)
@@ -93,7 +93,8 @@ final class BackendPipe {
         }
         try process.run()
         started = true
-        send(["type": "initialize", "key": key.base64EncodedString()])
+        // deltas: states leave out what the last one had (App.whole puts it back).
+        send(["type": "initialize", "key": key.base64EncodedString(), "deltas": true])
         let queued = pending; pending.removeAll()
         for m in queued { send(m) }
     }
@@ -163,7 +164,10 @@ final class OfficeWebView: WKWebView {
 }
 
 final class Office: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
-    let web: WKWebView
+    /// Made again when a hidden page is let go (drop): read it each time, don't keep it.
+    private(set) var web: WKWebView
+    /// The web view was made again (drop): the notch puts the new one where the old one was.
+    var replaced: ((WKWebView) -> Void)?
     let files: LocalFiles
     var message: (([String: Any]) -> Void)?
     var ready = false
@@ -172,8 +176,14 @@ final class Office: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     init(resources: URL, dataFolder: URL, dashboard: Bool) {
         self.dashboard = dashboard
         files = LocalFiles(resources: resources, dataFolder: dataFolder)
+        web = Office.makeWeb(files)
+        super.init()
+        web.configuration.userContentController.add(self, name: "hover")
+        web.navigationDelegate = self
+    }
+    private static func makeWeb(_ files: LocalFiles) -> WKWebView {
         let config = WKWebViewConfiguration()
-        if smoke { config.websiteDataStore = .nonPersistent() }
+        if isolated { config.websiteDataStore = .nonPersistent() }
         // The notch never makes Hover the active app, and WebKit throttles the pages of an
         // inactive app's windows, which made the office and its live views stutter. Hover
         // pauses the page itself whenever it is out of sight ({type:'visible'}).
@@ -191,16 +201,82 @@ final class Office: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         })();
         """
         config.userContentController.addUserScript(WKUserScript(source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        web = OfficeWebView(frame: .zero, configuration: config)
-        super.init()
-        config.userContentController.add(self, name: "hover")
-        web.navigationDelegate = self
+        let web = OfficeWebView(frame: .zero, configuration: config)
         web.setValue(false, forKey: "drawsBackground")
+        return web
+    }
+    /// The page is loaded when it is first wanted, not with the app: the notch's office kept
+    /// its WebKit processes and WebGL scene (about 150 MB, more once drawn) from launch
+    /// while it sat folded. States that come before are kept (lastState) for its `ready`.
+    private var loaded = false
+    func load() {
+        dropping?.cancel(); dropping = nil
+        guard !loaded else { return }
+        loaded = true
+        // Faded in when the page says it is ready, so it never shows half drawn.
+        web.alphaValue = 0
         web.load(URLRequest(url: URL(string: "hover://office/kiro-office.html")!))
     }
+    /// Whether the page is in sight: it draws only then. A page that loads is told at once.
+    private(set) var visible = false
+    func setVisible(_ on: Bool) {
+        visible = on; deliver(["type": "visible", "on": on])
+        if on { dropping?.cancel(); dropping = nil } else if !dashboard { scheduleDrop() }
+    }
+
+    /// How long the notch's page is kept once it is out of sight. Its web process, WebGL
+    /// scene and GPU memory came to about 390 MB held for as long as Hover ran after the
+    /// office was first opened. Let go, the page loads again in about 0.5 s, inside the
+    /// hover dwell (the pointer reaching the notch starts it), with what was open restored.
+    static let keepHidden: TimeInterval = 45
+    private var dropping: DispatchWorkItem?
+    private func scheduleDrop() {
+        guard loaded, dropping == nil else { return }
+        let work = DispatchWorkItem { [weak self] in self?.drop() }
+        dropping = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.keepHidden, execute: work)
+    }
+    /// What was open when the page was let go, given to the next one (restore).
+    private var reopen: [String: Any]?
+    private func drop() {
+        dropping = nil
+        guard loaded, !visible else { return }
+        let finish = { [weak self] (open: [String: Any]?) in
+            guard let self, !self.visible, self.loaded else { return }
+            if let open, !open.isEmpty { var m = open; m["type"] = "restore"; self.reopen = m }
+            let old = self.web
+            old.configuration.userContentController.removeScriptMessageHandler(forName: "hover")
+            old.navigationDelegate = nil
+            old.stopLoading(); old.removeFromSuperview()
+            let fresh = Office.makeWeb(self.files)
+            fresh.configuration.userContentController.add(self, name: "hover")
+            fresh.navigationDelegate = self
+            self.web = fresh
+            self.loaded = false; self.ready = false; self.primed = false
+            self.replaced?(fresh)
+        }
+        guard ready else { finish(nil); return }
+        web.evaluateJavaScript("window.hoverOpenState ? window.hoverOpenState() : {}") { value, _ in finish(value as? [String: Any]) }
+    }
+    /// The page has had a whole state since it loaded, so the next can be just the changes.
+    private var primed = false
     func userContentController(_ controller: WKUserContentController, didReceive event: WKScriptMessage) {
         guard event.frameInfo.isMainFrame, event.frameInfo.request.url?.scheme == "hover", event.frameInfo.request.url?.host == "office", var m = event.body as? [String: Any] else { return }
-        if m["type"] as? String == "ready" { ready = true; if let lastState { deliver(lastState) }; let held = pending; pending.removeAll(); for h in held { deliver(h) } }
+        if m["type"] as? String == "ready" {
+            ready = true; primed = false
+            if let lastState { deliver(lastState) }
+            deliver(["type": "visible", "on": visible])
+            if let r = reopen { reopen = nil; deliver(r) }
+            let held = pending; pending.removeAll(); for h in held { deliver(h) }
+            let web = self.web
+            NSAnimationContext.runAnimationGroup { c in
+                c.duration = 0.28; c.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                web.animator().alphaValue = 1
+            }
+            if !visible && !dashboard { scheduleDrop() }
+        }
+        // The page couldn't build on what it had: the whole state again.
+        if m["type"] as? String == "needState" { primed = false; if let lastState { deliver(lastState) }; return }
         // Which office asked: the desk's browser shows in that one.
         m["dashboard"] = dashboard
         message?(m)
@@ -208,12 +284,16 @@ final class Office: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     /// A message for once the page has loaded (a window's office made just now).
     var pending: [[String: Any]] = []
     func later(_ m: [String: Any]) { if ready { deliver(m) } else { pending.append(m) } }
-    func deliver(_ incoming: [String: Any]) {
+    /// A state comes whole, and as the backend sent it (delta, when it left out what didn't
+    /// change): a page that has the state before takes the delta.
+    func deliver(_ incoming: [String: Any], delta: [String: Any]? = nil) {
         var m = incoming
         if m["type"] as? String == "state" {
             // The desk's Browser panel shows Hover's own browser (AgentBrowsers) here.
             m["window"] = dashboard; m["browser"] = true; lastState = m
             for s in m["sessions"] as? [[String: Any]] ?? [] { mount(s) }
+            if ready && primed, var d = delta { d["window"] = dashboard; d["browser"] = true; m = d }
+            if ready { primed = true }
         }
         if m["type"] as? String == "transcript", let s = m["session"] as? [String: Any] { mount(s) }
         guard ready, let data = try? JSONSerialization.data(withJSONObject: m), let json = String(data: data, encoding: .utf8) else { return }
@@ -231,5 +311,10 @@ final class Office: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         let web = ["http", "https", "about"].contains(url?.scheme ?? "")
         decisionHandler((url?.scheme == "hover" && url?.host == "office" && action.targetFrame != nil) || (frame && web) ? .allow : .cancel)
     }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { ready = false; webView.reload() }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        ready = false; primed = false
+        // A hidden notch page that crashed is let go rather than loaded again unseen.
+        if !visible && !dashboard { loaded = false; webView.alphaValue = 0; return }
+        webView.reload()
+    }
 }

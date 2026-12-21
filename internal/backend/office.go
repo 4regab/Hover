@@ -402,8 +402,12 @@ func space(s *agents.KiroSession, all []agents.KiroSession, state *agents.SpaceS
 	phase, line := "none", ""
 	var fraction *float64
 	var errv *string
+	since := core.JNull
 	if state != nil {
 		phase, line, fraction, errv = state.Phase, state.Line, state.Fraction, state.Error
+		if !state.Since.IsZero() {
+			since = jint(state.Since.UnixMilli())
+		}
 	}
 	var with []core.JSON
 	for i := range all {
@@ -416,6 +420,8 @@ func space(s *agents.KiroSession, all []agents.KiroSession, state *agents.SpaceS
 		core.P("phase", jst(phase)), core.P("line", jst(line)),
 		core.P("fraction", jnum(fraction)), core.P("error", jopt(errv)),
 		core.P("with", core.JArr(with...)),
+		// When this phase began (ms since 1970): the Screen panel counts from it.
+		core.P("since", since),
 	)
 }
 

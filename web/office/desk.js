@@ -369,19 +369,40 @@ export function screenParts(sc, o) {
 // ── The agent's own desktop: a Cua Space ────────────────────────────────
 /// The Screen panel when each agent has a Space: a bar, the box the host lays Cua's
 /// live viewer over (or how the Space is getting on), and what the agent did on it.
-export function spaceHTML(bot, sp, v, actions, big, demo, mates = []) {
+/// While a project's desktop is made, started or connected: a small screen that lights
+/// up, the steps, and how long it has taken against how long it usually does. Only CSS
+/// moves (transforms and opacity, nothing redrawn by script); the parts that change while
+/// it shows (data-d) are patched in place, so the animation never restarts. expect is
+/// {start, view} in seconds, measured on this Mac.
+function bootHTML(sp, phase, expect) {
+  const making = phase === 'creating', connecting = phase === 'opening' || phase === 'live';
+  const steps = [...(making || sp.made ? [['Set up', making ? 'on' : 'done']] : []), ['Start macOS', making ? '' : connecting ? 'done' : 'on'], ['Connect', connecting ? 'on' : '']];
+  const pct = sp.fraction != null && making ? Math.round(sp.fraction * 100) : null;
+  const secs = making ? null : connecting ? expect.view : expect.start;
+  const title = making ? `Setting up the ${esc(sp.project || 'project’s')} desktop` : connecting ? 'Connecting to the desktop' : `Starting the ${esc(sp.project || 'project’s')} desktop`;
+  const bar = pct != null ? `<i class="spbar" data-d><i style="width:${pct}%"></i></i>`
+    : secs ? `<i class="spbar est" style="--d:${secs}s"><i></i></i>` : '<i class="spbar run"><i></i></i>';
+  return `<div class="spboot" data-ph="${phase}"><div class="spmon" aria-hidden="true"><i class="spscr"><i class="spsun"></i><i class="spscan"></i><i class="spdot"></i></i></div>`
+    + `<b>${title}</b><ol class="spsteps">${steps.map(([n, c]) => `<li class="${c}"><i></i>${n}</li>`).join('')}</ol>${bar}`
+    + `<span class="spmeta"><span class="sptm"${sp.since ? ` data-t0="${sp.since}"` : ''}></span>${secs ? ` · usually about ${Math.round(secs)} s` : ''}</span>`
+    + `<span class="spline" data-d>${esc(sp.line || 'One desktop for the project’s agents, so they never use yours.')}</span></div>`;
+}
+
+export function spaceHTML(bot, sp, v, actions, big, demo, mates = [], expect = { start: 25, view: 5 }) {
   const title = sp.project ? `${sp.project} desktop` : `${bot}’s desktop`;
   const shared = mates.length ? `<span class="spwith" title="The agents in this project share this desktop, each with its own cursor">Shared with ${esc(mates.length < 3 ? mates.join(' and ') : `${mates.slice(0, 2).join(', ')} and ${mates.length - 2} more`)}</span>` : '';
   const phase = sp.phase === 'ready' && v.url ? 'live' : sp.phase === 'failed' || v.error ? 'failed' : sp.phase === 'stopped' ? 'stopped' : sp.phase === 'ready' ? 'opening' : sp.phase === 'none' ? 'creating' : sp.phase;
   const status = phase === 'live' ? '<span class="sl on"><i></i>Live</span>' : phase === 'failed' ? '<span class="sl bad"><i></i>Not running</span>' : phase === 'stopped' ? '<span class="sl"><i></i>Off</span>' : '<span class="sl"><i class="spin"></i>Starting</span>';
   const bar = `<div class="vmbar"><span class="vmdots" aria-hidden="true"><i></i><i></i><i></i></span><span class="vmt"><b>${esc(title)}</b><em>Cua Space</em></span>${status}${shared}<span class="sp"></span>`
     + (v.url && !demo ? `<button class="vmb" data-ext="${esc(v.url)}" title="Open this desktop in your browser">${ICONS.ext}Open</button>` : '')
-    + `<button class="vmb ic" data-vmbig aria-pressed="${!!big}" aria-label="${big ? 'Smaller' : 'Bigger'}" title="${big ? 'Smaller (F)' : 'Bigger (F)'}">${big ? ICONS.shrink : ICONS.grow}</button></div>`;
-  const pct = sp.fraction != null ? Math.round(sp.fraction * 100) : null;
-  const inside = phase === 'live' ? (demo ? `<div class="spdemo"><b>${esc(title)}</b><span>In Hover this is the project’s Cua Space, live${mates.length ? `, shared by ${esc([bot, ...mates].slice(0, -1).join(', '))} and ${esc(mates[mates.length - 1])}` : ''}. Click into it to take over.</span></div>` : '')
+    + `<button class="vmb ic" data-vmbig aria-pressed="${!!big}" aria-label="${v.url && !demo ? 'Open in a window' : big ? 'Smaller' : 'Bigger'}" title="${v.url && !demo ? 'Open in its own window (F)' : big ? 'Smaller (F)' : 'Bigger (F)'}">${big ? ICONS.shrink : ICONS.grow}</button></div>`;
+  // Live: the viewer is laid over this box; until it has loaded, the box says it connects.
+  // In a window of its own, the box says so.
+  const inside = phase === 'live' && v.windowed ? `<div class="spmsg">${ICONS.screen}<b>This desktop is open in its own window</b><span>Close that window to come back here.</span><button class="pbtn" data-spfocus>Show the window</button></div>`
+    : phase === 'live' ? (demo ? `<div class="spdemo"><b>${esc(title)}</b><span>In Hover this is the project’s Cua Space, live${mates.length ? `, shared by ${esc([bot, ...mates].slice(0, -1).join(', '))} and ${esc(mates[mates.length - 1])}` : ''}. Click into it to take over.</span></div>` : v.up ? '' : bootHTML(sp, phase, expect))
     : phase === 'failed' ? `<div class="spmsg">${ICONS.screen}<b>The ${esc(sp.project || '')} desktop didn’t start</b><span>${esc(v.error || sp.error || 'Cua Spaces didn’t answer.')}</span><button class="pbtn" data-spretry>Try again</button></div>`
     : phase === 'stopped' ? `<div class="spmsg">${ICONS.screen}<b>The desktop is off</b><span>It turns back on with the project’s next task, or now.</span><button class="pbtn" data-spretry>Turn it on</button></div>`
-    : `<div class="spmsg">${ICONS.screen}<b>${phase === 'opening' ? 'Opening the viewer…' : `Getting the ${esc(sp.project || 'project’s')} desktop ready…`}</b><span>${esc(sp.line || 'One desktop for the project’s agents, so they never use yours.')}</span>${pct != null ? `<i class="spbar"><i style="width:${pct}%"></i></i>` : '<i class="spin"></i>'}</div>`;
+    : bootHTML(sp, phase, expect);
   const hint = `<p class="sphint">${ICONS.pointer}Click into it to take over · drag an app window or files onto the notch to send them here</p>`;
   const rows = actions.slice(0, 40).map((x, i) => `<div class="vmrow${x.status === 'failed' ? ' bad' : ''}${x.status === 'in_progress' ? ' run' : ''}"><time>${esc(new Date(x.t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' }))}</time><i></i>${x.who ? `<u>${esc(x.who)}</u>` : ''}<b>${esc(x.verb)}</b>${x.cmd ? `<span>${esc(x.cmd)}</span>` : ''}${i === 0 && x.status === 'in_progress' ? '<em>now</em>' : ''}</div>`).join('');
   return `<div class="vm sp${phase === 'live' ? ' live' : ''}">${bar}<div class="vmscreen spbox">${inside}</div>${phase === 'live' ? hint : ''}<div class="vmtl"><h4 class="sh">Activity <span>${actions.length}</span></h4>${rows || `<p class="none">What ${esc(bot)} does on its desktop shows here as it happens.</p>`}</div></div>`;

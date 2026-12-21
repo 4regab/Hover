@@ -95,6 +95,10 @@ type Backend struct {
 	secretsOnce sync.Once
 	credits     *quota.Credits
 	creditsOnce sync.Once
+	// deltas: the host takes states with what didn't change left out (initialize's
+	// `deltas: true`, the Mac's); sent is what the last one had.
+	deltas bool
+	sent   sentState
 }
 
 // decodeKey is Convert.FromBase64String.
@@ -148,6 +152,9 @@ func initialize(m core.JSON, link *Link) (*Backend, error) {
 	if on, _ := boolOf(m, "credits"); on && err == nil {
 		b.creditsOn()
 	}
+	if on, _ := boolOf(m, "deltas"); on && err == nil {
+		b.deltas = true
+	}
 	return b, err
 }
 
@@ -159,6 +166,8 @@ func newBackend(link *Link, hostDiscord bool) (*Backend, error) {
 	// replaces one.
 	crypto := core.GlobalCrypto()
 	dir := core.AgentsDir()
+	// The index read here is the history's too, so it is read and opened once.
+	var seed *core.JSON
 	if crypto != nil {
 		// Do not let an invalid Keychain key turn existing encrypted history into an empty
 		// index that a later session would overwrite.
@@ -172,9 +181,11 @@ func newBackend(link *Link, hostDiscord bool) (*Backend, error) {
 			if len(plain) == 0 {
 				return nil, errors.New("The history key cannot decrypt existing history.")
 			}
-			if _, err := core.ParseJSON(plain); err != nil {
+			v, err := core.ParseJSON(plain)
+			if err != nil {
 				return nil, fmt.Errorf("The history index can't be read: %v", err)
 			}
+			seed = &v
 		}
 	} else {
 		core.Logf("no key this run: sessions aren't kept")
@@ -187,6 +198,9 @@ func newBackend(link *Link, hostDiscord bool) (*Backend, error) {
 	if crypto != nil {
 		_ = os.MkdirAll(dir, 0o755)
 		history = core.NewAgentHistory(dir, crypto)
+		if seed != nil {
+			history.Seed(*seed)
+		}
 	}
 	maxRun := LoadMaxRunning(filepath.Join(core.Support(), "backend.json"))
 
@@ -251,6 +265,11 @@ func newBackend(link *Link, hostDiscord bool) (*Backend, error) {
 		agents.SetBrowserHost(bh)
 	}
 
+	// hover_show (the agents' hover server): the desk's tab, for the office to open.
+	agents.SetShowHost(func(id int32, tab, file, url string) {
+		link.out.Send(core.JObj(core.P("type", jst("show")), core.P("id", jint(int64(id))), core.P("tab", jst(tab)),
+			core.P("file", jst(file)), core.P("url", jst(url))))
+	})
 	gh := agents.SharedGh()
 	gh.OnChanged(func() { link.with(func(b *Backend) { b.sendGitHub() }) })
 	agents.OnSetupChange(func(core.AgentTool) { link.push() })
@@ -374,7 +393,11 @@ func dispatch(h *Host, command core.JSON, link *Link) {
 // sendState is the office's state: every session, the tools and the history.
 func (b *Backend) sendState() {
 	sessions := b.sessions.All()
-	b.link.out.Send(snapshot(b.ctx(sessions, b.entries())))
+	state := snapshot(b.ctx(sessions, b.entries()))
+	if b.deltas {
+		state = b.sent.next(state)
+	}
+	b.link.out.Send(state)
 }
 
 func (b *Backend) ctx(sessions []agents.KiroSession, history []core.HistoryEntry) *ctx {
@@ -637,10 +660,12 @@ func (b *Backend) spaceFiles(m core.JSON, s *agents.KiroSession) {
 
 // MARK: Work off the loop
 
-// check: every tool's install and sign-in, together; then the state. At launch a tool that
-// already has saved offers isn't started to ask again (a kiro-cli session is hundreds of MB
-// that the host may never need): its first task reports them, and a later refresh reads them.
-func (b *Backend) check(launch bool) {
+// check: every tool's install and sign-in, together; then the state. Then what each tool
+// offers: of every tool when all (a refresh), else only of the tools that never offered
+// anything. Starting the tools only to list their models put several hundred MB of agent
+// processes up at every start, for 20 s each; what a tool offered is kept in the settings,
+// and each of its runs reports it again.
+func (b *Backend) check(all bool) {
 	if b.link.flags.checking.Swap(true) {
 		return
 	}
@@ -658,10 +683,9 @@ func (b *Backend) check(launch bool) {
 		// What each tool offers (its models) is read once it is known to be ready, and the
 		// state goes out again when a tool's list arrives (OnOptionsSeen pushes).
 		for _, r := range b.runtimes {
-			if launch && len(b.settings.AgentOffers(r.Tool())) > 0 {
-				continue
+			if all || len(b.settings.AgentOffers(r.Tool())) == 0 {
+				r.Discover(false)
 			}
-			r.Discover(false)
 		}
 	}()
 }
@@ -701,7 +725,7 @@ func (b *Backend) handle(m core.JSON) error {
 	switch typ {
 	case "ready":
 		b.link.push()
-		b.check(true)
+		b.check(false)
 		b.refreshQuotas()
 		if b.settings.ComputerUse() {
 			b.spawn(func() { agents.CuaCheck(false) })
@@ -844,8 +868,12 @@ func (b *Backend) handle(m core.JSON) error {
 		b.sendPreferences()
 		b.link.push()
 		b.refreshQuotas()
+	// The host can't build on the last state (sentState): the next is whole.
+	case "fullState":
+		b.sent.reset()
+		b.link.push()
 	case "refresh":
-		b.check(false)
+		b.check(true)
 		b.refreshQuotas()
 		if b.settings.ComputerUse() {
 			b.spawn(func() { agents.CuaCheck(true) })

@@ -231,6 +231,8 @@ type AgentHistory struct {
 	mu     sync.Mutex
 	index  []HistoryEntry
 	loaded bool
+	// seed is the index the backend already read and opened at its start (Seed).
+	seed *JSON
 	// gone is the keys deleted this run. A turn that ends as its session is deleted
 	// saves it after the delete, which put it back in the history; keys are never used
 	// again.
@@ -261,6 +263,16 @@ func NewAgentHistory(dir string, c *Crypto) *AgentHistory {
 		}
 	}()
 	return h
+}
+
+// Seed is index.dat as the backend read it at its start, to check the key: the first read
+// of the index takes it rather than reading and opening the file a second time.
+func (h *AgentHistory) Seed(index JSON) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.loaded {
+		h.seed = &index
+	}
 }
 
 func (h *AgentHistory) indexFile() string        { return filepath.Join(h.dir, "index.dat") }
@@ -354,13 +366,17 @@ func (h *AgentHistory) loadIndex() []HistoryEntry {
 
 // readIndex is the index's entries, and the keys of its lines without Credits.
 func (h *AgentHistory) readIndex() ([]HistoryEntry, map[string]bool, error) {
-	b, err := ReadFile(h.indexFile())
-	if err != nil {
-		return nil, nil, err
-	}
-	v, err := ParseJSON(h.crypto.Open(b))
-	if err != nil {
-		return nil, nil, err
+	var v JSON
+	if h.seed != nil {
+		v, h.seed = *h.seed, nil
+	} else {
+		b, err := ReadFile(h.indexFile())
+		if err != nil {
+			return nil, nil, err
+		}
+		if v, err = ParseJSON(h.crypto.Open(b)); err != nil {
+			return nil, nil, err
+		}
 	}
 	old := map[string]bool{}
 	if items, err := v.Items(); err == nil {

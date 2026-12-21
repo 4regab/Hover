@@ -7,6 +7,7 @@ package quota
 // Electron and Codex put them, and Claude Code's sign-in is in the login Keychain.
 
 import (
+	"bufio"
 	"fmt"
 	"io"
 	"net/http"
@@ -35,14 +36,184 @@ func envDir(name string) string {
 // after kiro-cli itself has gone. On a timeout the whole tree is killed.
 func Kiro() Reading { r, _ := KiroRead(); return r }
 
-// KiroRead is the reading and the raw credits behind it, made from the one report (it takes
-// eight seconds to print, so the daily credits must not ask twice).
+// KiroRead is the reading and the raw credits behind it, made from the one report (so the
+// daily credits never ask twice). It asks kiro-cli's agent for the account's usage over ACP
+// (`_kiro/account/getUsage`, about a second, no prompt). kiro-cli 3 no longer runs
+// `/usage` in `chat --no-interactive`: it sent the words to the model as a prompt, which
+// read no numbers and spent credits at every reading. Only a kiro-cli whose agent doesn't
+// know the method (an older one) is asked the old way.
 func KiroRead() (Reading, *KiroUsage) {
 	exe := agents.Find("kiro-cli")
 	if exe == "" {
 		return Fail("kiro-cli isn’t installed or isn’t on PATH."), nil
 	}
+	r, u, known := kiroAcpUsage(exe, 20*time.Second)
+	if known {
+		return r, u
+	}
 	return kiroBoth(exe, []string{"chat", "--no-interactive", "/usage"}, 25*time.Second)
+}
+
+// kiroAcpUsage starts `kiro-cli acp`, initializes it and asks `_kiro/account/getUsage`;
+// stdin closed, it exits by itself (the tree is killed after limit regardless). known is
+// false only when the agent answered that it has no such method.
+func kiroAcpUsage(exe string, limit time.Duration) (Reading, *KiroUsage, bool) {
+	g, err := agents.Spawn(agents.Hidden(exe, "acp"))
+	if err != nil {
+		return Fail(fmt.Sprintf("kiro-cli failed: %v", err)), nil, true
+	}
+	defer g.Close()
+	stdin, stdout, stderr := g.TakePipes()
+	if stderr != nil {
+		go func() { _, _ = io.Copy(io.Discard, stderr); stderr.Close() }()
+	}
+	if stdin == nil || stdout == nil {
+		return Fail("kiro-cli didn’t start."), nil, true
+	}
+	defer stdin.Close()
+	lines := make(chan string, 16)
+	go func() {
+		defer close(lines)
+		r := bufio.NewReaderSize(stdout, 64*1024)
+		for {
+			// An answer is a few KB; a line past 4 MB is not one of ours and stops the read.
+			l, err := r.ReadString('\n')
+			if len(l) > 4<<20 {
+				return
+			}
+			if l != "" {
+				lines <- l
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	deadline := time.After(limit)
+	await := func(id string) (core.JSON, bool) {
+		for {
+			select {
+			case l, ok := <-lines:
+				if !ok {
+					return core.JNull, false
+				}
+				m, err := core.ParseJSON(strings.TrimSpace(l))
+				if err != nil {
+					continue
+				}
+				if v, has := m.Get("id"); has && v.Compact() == id {
+					return m, true
+				}
+			case <-deadline:
+				return core.JNull, false
+			}
+		}
+	}
+	send := func(id int, method string, params core.JSON) bool {
+		line := core.JObj(core.P("jsonrpc", core.JStr("2.0")), core.P("id", core.JInt(int64(id))), core.P("method", core.JStr(method)), core.P("params", params)).Compact() + "\n"
+		_, err := stdin.Write([]byte(line))
+		return err == nil
+	}
+	initParams := core.JObj(core.P("protocolVersion", core.JInt(1)), core.P("clientCapabilities", core.JObj()),
+		core.P("clientInfo", core.JObj(core.P("name", core.JStr("hover")), core.P("version", core.JStr("1")))))
+	if !send(1, "initialize", initParams) {
+		return Fail("kiro-cli didn’t start."), nil, true
+	}
+	if _, ok := await("1"); !ok {
+		return Fail("kiro-cli didn’t answer in time."), nil, true
+	}
+	if !send(2, "_kiro/account/getUsage", core.JObj()) {
+		return Fail("kiro-cli stopped."), nil, true
+	}
+	m, ok := await("2")
+	if !ok {
+		return Fail("kiro-cli didn’t answer in time."), nil, true
+	}
+	if e, has := m.Get("error"); has && !e.IsNull() {
+		if c, has := e.Get("code"); has && c.Compact() == "-32601" {
+			return Reading{}, nil, false
+		}
+		msg, _ := e.Get("message")
+		text, _ := msg.AsStr()
+		return Fail("Kiro couldn’t retrieve usage: " + strings.TrimSpace(text)), nil, true
+	}
+	res, _ := m.Get("result")
+	r, u := ParseKiroAcpUsage(res)
+	return r, u, true
+}
+
+// ParseKiroAcpUsage reads the answer to `_kiro/account/getUsage`: {success, message, data:
+// {planName, billingCycleReset, usageBreakdowns: [{resourceType, used, limit, ...}]}}.
+// The credits are the CREDIT breakdown (else the first with a limit).
+func ParseKiroAcpUsage(res core.JSON) (Reading, *KiroUsage) {
+	if res.Kind() != core.ObjKind {
+		return Fail("Couldn’t read kiro-cli’s usage report."), nil
+	}
+	text := func(v core.JSON, k string) string {
+		x, _ := v.Get(k)
+		s, _ := x.AsStr()
+		return strings.TrimSpace(s)
+	}
+	num := func(v core.JSON, k string) (float64, bool) {
+		x, has := v.Get(k)
+		if !has {
+			return 0, false
+		}
+		f, err := x.F64()
+		return f, err == nil
+	}
+	if ok, _ := res.Get("success"); ok.Compact() != "true" {
+		why := text(res, "message")
+		if strings.Contains(strings.ToLower(why), "login") || strings.Contains(strings.ToLower(why), "not authenticated") {
+			return Fail("Run “kiro-cli login” first."), nil
+		}
+		if why == "" {
+			why = "Kiro couldn’t retrieve usage right now."
+		}
+		return Fail(why), nil
+	}
+	data, has := res.Get("data")
+	if !has || data.Kind() != core.ObjKind {
+		// Kiro's answer when an organisation's admin manages the plan: no numbers to show.
+		if m := text(res, "message"); m != "" {
+			return Fail(m + "."), nil
+		}
+		return Fail("Couldn’t read kiro-cli’s usage report."), nil
+	}
+	var used, limit float64
+	found := false
+	if list, ok := data.Get("usageBreakdowns"); ok {
+		items, _ := list.Items()
+		for _, pass := range []bool{true, false} {
+			for _, b := range items {
+				if b.Kind() != core.ObjKind || pass && text(b, "resourceType") != "CREDIT" {
+					continue
+				}
+				u, ok1 := num(b, "used")
+				l, ok2 := num(b, "limit")
+				if ok1 && ok2 && l > 0 {
+					used, limit, found = u, l, true
+					break
+				}
+			}
+			if found {
+				break
+			}
+		}
+	}
+	if !found {
+		return Fail("Your Kiro plan reports no credit limit."), nil
+	}
+	usage := KiroUsage{Used: used, Limit: limit}
+	plan, reset := "", ""
+	if p := text(data, "planName"); p != "" && p != "Unknown" {
+		usage.Plan, plan = &p, p+" · "
+	}
+	if r := text(data, "billingCycleReset"); r != "" && r != "Unknown" {
+		usage.Reset, reset = &r, " · resets "+r
+	}
+	pct := used / limit * 100
+	return newReading(min(max(pct, 0), 100), plan+fmt.Sprintf("%s of %s credits", Custom(used, 2), Custom(limit, 2))+reset), &usage
 }
 
 func KiroWith(exe string, args []string, limit time.Duration) Reading {

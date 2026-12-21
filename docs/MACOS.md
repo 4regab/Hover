@@ -43,7 +43,20 @@ hoc, so macOS asks once: right-click → Open, or System Settings → Privacy & 
 Anyway.
 
 Checks: the app's own `--smoke-test` is the way to start the packaged backend in a disposable
-folder by hand.
+folder by hand. `scripts/test-macos.sh` runs it on the built app (a temporary data folder and
+a file key, no Keychain) and prints where the office snapshot went.
+
+With Homebrew, `brew install go node@22` is enough. `node@22` is keg-only, so put it on the
+`PATH` for the build: `PATH="$(brew --prefix node@22)/bin:$PATH" scripts/build-macos.sh`.
+A local build stamps the number in `VERSION`, which can be older than the newest release:
+CI writes the release number into `VERSION` only on the runner.
+A normal launch always uses `~/Library/Application Support/Hover` and the login Keychain.
+The Swift app ignores `HOVER_DATA_DIR` except in a smoke test or with `--isolated`. That
+flag gives a normal run on a throwaway profile: `HOVER_DATA_DIR` inside `HOVER_SANDBOX_ROOT`,
+a key file there, no Keychain, no login item, and no first-run Settings window.
+`scripts/measure-macos.sh` starts the built app that way and prints each process's memory,
+with the notch at rest or, with `--open`, with the office open
+([profiling](development/profiling.md#macos)).
 
 Agents (Kiro, Codex, Cursor, OpenCode, Claude Code) are found through the login shell's
 `PATH`, read once at start (`$SHELL -ilc`, `ShellEnvironment.swift`), because an app opened
@@ -55,8 +68,18 @@ installs what is missing and opens the tool's sign-in in a Terminal window.
 
 - **The notch.** At rest Hover is the camera housing. While agents work the island grows
   wings either side of it (logos, what the front one is doing, for how long); a question
-  drops a card under it. Hovering it (after a short dwell), clicking it or Option-N opens the
-  office out of the notch. A Mac without a notch gets a notch-sized pill at the top centre.
+  drops a card under it. Resting the pointer on it opens the office out of the notch after
+  1 s, with no click: the notch swells at once and a line fills along its bottom until it
+  opens, and moving away first cancels it. A click or Option-N opens it at once.
+  The island never covers the menu bar's icons: it measures the free room beside the notch
+  (status items by their windows' bounds; the frontmost app's menus only when Hover has
+  Accessibility) and drops, in turn, the other logos, part of the line, the line, and at
+  last moves under the camera. A new question shows its whole card for 6 s, then shrinks to
+  the logo and "Needs you"; resting the pointer on the notch shows the card again.
+  The notch's office page is let go 45 s after it folds (its web process and WebGL scene,
+  about 220 MB); the pointer reaching the notch loads it again, in about 0.3 s, before the
+  dwell ends. A Mac
+  without a notch gets a notch-sized pill at the top centre.
   A click on the resting notch never activates Hover or takes focus from your app.
 - **Usage is in the menu bar**, not the island: one status item shows, for each reader you
   switch on (Codex, Kiro, Cursor), the tool's logo in a ring of its used share, and the
@@ -95,6 +118,17 @@ that acts. Hover's hot keys are Carbon hot keys and the pointer is read with
   scroll, screenshot, evaluate, wait, console, back, reload). It runs in a WKWebView per
   session, shown in the desk card's Browser tab, and talks to the agent over a Unix socket
   only you can use. Off elsewhere: "Agent browser needs macOS."
+- **Hover's context and tools** (`internal/agents/harness.go`). Each conversation's first
+  prompt, and the next one after anything in it changes, carries a `<hover_context>` block:
+  the agent is Codex (or Kiro, Claude Code...) in Hover, the bot's name, the folder and
+  access, the sandbox, what the chat and desk card show, the tools Hover gave it and the
+  other agents in the folder. Replays and imported transcripts drop the block. Every
+  session's agent except OpenCode's (one MCP set for all its sessions) also gets the `hover`
+  MCP server: `hover_show` (a desk tab, for a file inside the folder, the diff, a web
+  address in the Browser tab, the terminal, the pull request, the issues or the screen; it
+  waits while the office is closed), `hover_ask` (a question with 2 to 6 options in the
+  notch, answered there or in the chat; withdrawn after an hour or when the agent stops) and
+  `hover_office` (the agents at work). A call from a session whose turn is over is refused.
 - **One-click agent setup**, with the makers' own installers. Off elsewhere.
 - **Computer use** is built for the Mac (Cua Driver's daemon and its permissions). Off
   elsewhere: "Computer use needs macOS."
@@ -109,6 +143,15 @@ that acts. Hover's hot keys are Carbon hot keys and the pointer is read with
   Apple silicon (two macOS desktops at a time, 8 GB of memory each); elsewhere the switch is
   off: "Agent desktops need macOS 26 or later on Apple silicon." The desktop may also be a
   Linux image, which needs Docker or Colima on the Mac.
+  Turning a stopped macOS desktop on takes 15 to 25 s (Lume boots the VM; Cua can't keep
+  a Lume VM's memory while it is off), and its viewer link another 3 to 6 s (`cua sb view`).
+  Hover asks for the link as soon as the desktop is up, so the panel usually has it, and
+  until the viewer has loaded the panel shows a small animated screen, the steps, and the
+  time so far against the last starts on this Mac. A viewer that isn't shown for a minute
+  is let go (it is a web process decoding the stream); opened again, it reconnects.
+  Bigger (or F) on a live desktop opens it in a window of its own, grown out of the panel,
+  with the same live view (it doesn't connect again); the notch folds, or Hover's own window
+  closes. Closing the desktop's window opens Hover in a window, on that desk's Screen panel.
 - **The sandbox** also works on Linux (with bubblewrap), and **the Screen panel** on Windows
   (not on Linux: Wayland shows no other program's windows). Windows has no sandbox.
 
@@ -160,8 +203,15 @@ not had a full hands-on validation pass. Look at these first:
   srt 0.0.78), Claude Code under `srt` (it writes `~/.claude.json` through a temp file), and
   whether every agent passes the browser token in its MCP server's environment.
 - Computer use's guard, Cua's install, the daemon, and the permission check.
-- Agent desktops: Cua's `cua` and Lume as Hover calls them (the arguments were checked against
-  a stand-in, not against a real `cua spaces`), a macOS 26 VM's size
+- Agent desktops: Cua's `cua` and Lume as Hover calls them. The arguments match the help of
+  `cua` 0.27.0 and Lume 0.7.2, and `cua mcp --sandbox … --permissions …` accepts Hover's
+  permission list. A Lume pull that fails (for example, the network drops) stays failed in
+  the running `lume serve`, and every later create reports that same error until the daemon
+  restarts: `launchctl kickstart -k gui/$(id -u)/com.trycua.lume_daemon`, then Prepare
+  again. The `cua` 0.27.0 and 0.27.3 releases for macOS ship without `cua-netgw`, and a
+  macOS Space won't start without it ("cua-netgw is not available"). Until a release
+  includes it, build it from Cua's source at the tag of the installed `cua`
+  (`libs/cua/netgw/build.sh ~/.cua/bin`, needs Go). Still to check: a macOS 26 VM's size
   and memory on a real Mac, the viewer's stream, and dragging a window or files to the notch.
 - The GitHub CLI flows (Homebrew install, device-code sign-in, Create pull request) and
   agent setup against the real installers.
