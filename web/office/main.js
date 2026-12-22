@@ -860,6 +860,8 @@ let hostBrowser = false;
 // Each agent has a desktop of its own (a Cua Space) the Screen panel shows; the office is
 // in its own window rather than the notch.
 let spacesOn = !host, inWindow = false;
+// Agents may ask other agents for help (the backend's helpers server; not on Windows).
+let helpersOK = !host;
 // The agent tools, in the picker's order. Hover says which are installed and signed in.
 const TOOLS = { kiro: ['Kiro', '#b48cff'], codex: ['Codex', '#3fd6a0'], cursor: ['Cursor', '#7cc0ff'], opencode: ['OpenCode', '#e8e8ec'], claude: ['Claude Code', '#d97757'], agy: ['Antigravity', '#3186ff'] };
 // Each tool's own logo, only to show which tool is picked (from the MIT-licensed
@@ -882,13 +884,25 @@ const logo = id => (LOGOS[id] || LOGOS.kiro).replaceAll('cg$', 'cg' + logoN++);
 let tools = Object.keys(TOOLS).map(id => ({ id, name: TOOLS[id][0], ready: true, hint: '', access: 'full', readOnly: id !== 'codex', models: [{ id: 'auto', name: 'Auto' }, { id: 'm1', name: 'GPT-6 Astra' }], model: 'm1', efforts: ['low', 'medium', 'high'], effort: 'high' })), newTool = 'kiro', toolPicked = false;
 // The access the new-task box picked, by tool, for the tasks it starts next.
 const newAccess = {};
+// What Git says about each folder the box picked (inspectFolder), and the user's own
+// branch choice for it. Unpicked, a folder another agent is busy in gets its own
+// branch: two agents in one checkout edit the same files.
+const folderInfo = {}, folderAsked = {}, branchPicked = {};
+let helpersPicked = false;
+const ownBranchOf = f => { const i = folderInfo[f]; return !!i?.ownBranch && (branchPicked[f] ?? i.others > 0); };
+function askFolder(f) {
+  if (!f || folderInfo[f] || Date.now() - (folderAsked[f] || 0) < 5000) return;
+  folderAsked[f] = Date.now();
+  if (host) host.postMessage({ type: 'inspectFolder', folder: f });
+  else setTimeout(() => { folderInfo[f] = { folder: f, ok: true, git: true, commit: true, ownBranch: true, branch: 'main', changes: 2, others: sessions.filter(s => busy(s) && s.folder === f).length }; renderNew(); }, 120);
+}
 const newAccessOf = x => { const a = newAccess[x.id] || x.access; return ACCESS[a] && (a !== 'read' || x.readOnly) ? a : 'full'; };
 const toolOf = s => tools.find(x => x.id === (s?.tool || 'kiro')) || tools[0];
 // The tool shows as its own logo, never its name (that is in the tooltip).
 const badge = id => `<span class="lg mini ${TOOLS[id] ? id : 'kiro'}" title="${(TOOLS[id] || TOOLS.kiro)[0]}" role="img" aria-label="${(TOOLS[id] || TOOLS.kiro)[0]}">${logo(id)}</span>`;
 let sessions = host ? [] : demo();
-if (!host) sessions.forEach((s, i) => s.tool = ['kiro', 'codex', 'kiro', 'cursor', 'codex'][i]);
-let nextId = 6, sel = null, drawerOpen = false, panel = null, newFolder = defaultFolder, firstState = true;
+if (!host) sessions.forEach((s, i) => s.tool = ['kiro', 'codex', 'kiro', 'cursor', 'codex', 'codex'][i]);
+let nextId = 7, sel = null, drawerOpen = false, panel = null, newFolder = defaultFolder, firstState = true;
 const timers = {}, leaving = [];
 const last = s => { for (let i = s.turns.length - 1; i >= 0; i--) if (!s.turns[i].queued) return s.turns[i]; return s.turns[0]; };
 const busy = s => ['waking', 'working', 'waiting'].includes(last(s).stage);
@@ -906,22 +920,26 @@ const WORD = { waking: 'Starting', working: 'Working', waiting: 'Waiting for you
 function demo() {
   const F = 'B:\\hover';
   return [
-    { id: 1, bot: 0, desk: 0, title: 'Add refresh token expiry', folder: F, ctx: 31, space: { name: 'hover-hover-1a2b3c', project: 'hover', phase: 'ready', line: 'The project’s desktop is ready.', with: [2, 3] }, apps: { pids: [5150], bundles: ['dev.example.demo'], names: ['Demo'] }, turns: [{ prompt: 'Refresh tokens never expire. Make them expire after 30 days and return 401 when one is used after that.', stage: 'working', act: 'Reading', file: 'src/auth/refresh.ts', target: 'src/auth/refresh.ts', t0: T0 - 1.4 * min, woke: 2.3,
+    { id: 1, key: 'demo-1', bot: 0, desk: 0, title: 'Add refresh token expiry', folder: F, ctx: 31, ext: { Orch: { Delegation: true } }, space: { name: 'hover-hover-1a2b3c', project: 'hover', phase: 'ready', line: 'The project’s desktop is ready.', with: [2, 3] }, apps: { pids: [5150], bundles: ['dev.example.demo'], names: ['Demo'] }, turns: [{ prompt: 'Refresh tokens never expire. Make them expire after 30 days and return 401 when one is used after that.', stage: 'working', act: 'Reading', file: 'src/auth/refresh.ts', target: 'src/auth/refresh.ts', t0: T0 - 1.4 * min, woke: 2.3,
       steps: [['read', 'Read src/auth/session.ts'], ['read', 'Read src/auth/refresh.ts'], { k: 'web', verb: 'Opened', cmd: 'http://localhost:5173/login', status: 'completed', ms: 1200 },
         { k: 'screen', verb: 'Opened', cmd: 'Demo', status: 'completed' }, { k: 'screen', verb: 'Clicked', cmd: 'Name', status: 'completed' }, { k: 'screen', verb: 'Typed', cmd: '“Ada”', status: 'completed' },
         { k: 'agent', verb: 'Subagent', agent: 'explore', cmd: 'Find every caller of refresh()', status: 'in_progress' }, { k: 'agent', verb: 'Subagent', agent: 'test-writer', cmd: 'Write tests for expired tokens', status: 'in_progress' }], final: 'Done. Refresh tokens now expire after 30 days, and using an expired one returns 401.\n\nI changed refresh.ts and added two tests. All 83 tests pass.' }] },
-    { id: 2, bot: 1, desk: 1, title: 'Fix the notch flicker on resize', folder: F, ctx: 48, turns: [{ prompt: 'The notch blinks when I change the workspace size in Settings. Find out why and fix it.', stage: 'done', t0: T0 - 26 * min, woke: 2.1, took: 3 * min + 12e3,
+    { id: 2, key: 'demo-2', bot: 1, desk: 1, title: 'Fix the notch flicker on resize', folder: 'B:\\Hover\\worktrees\\hover-3fa29c1e', project: F, ctx: 48,
+      ext: { Workspace: { Kind: 'worktree', Source: F, Branch: 'hover/fix-notch-flicker-3fa2', Base: 'main' } }, checks: { watching: false, rounds: 0, state: 'fail', fail: 2, pass: 5, pending: 0, url: 'https://github.com/example/hover/pull/42' }, turns: [{ prompt: 'The notch blinks when I change the workspace size in Settings. Find out why and fix it.', stage: 'done', t0: T0 - 26 * min, woke: 2.1, took: 3 * min + 12e3,
       steps: [{ k: 'read', verb: 'Read', name: 'Notch.cs', dir: 'src/Hover/Owl', status: 'completed' }, { k: 'read', verb: 'Read', name: 'HostWindow.cs', dir: 'src/Hover/Interop', status: 'completed' },
         { k: 'search', verb: 'Searched', cmd: 'SetWindowPos(', status: 'completed' },
         { k: 'edit', verb: 'Edited', name: 'Notch.cs', dir: 'src/Hover/Owl', status: 'completed', add: 2, del: 1, ms: 2100, diff: '  private void Layout()\n- _window.Width = w; _window.Left = x;\n+ _window.PlaceDevice(x, top, w, h);\n+ // size and place in one call' },
         { k: 'run', verb: 'Ran', cmd: 'dotnet test .\\Hover.slnx -c Release', status: 'completed', exit: 0, ms: 14e3, out: 'Passed!  - Failed: 0, Passed: 81, Skipped: 0\nDuration: 13.8 s - Hover.Tests.dll (net10.0)' }],
       answer: 'The notch window was resized and moved in **two separate calls**, so for one frame it had the new size at the old place. That is the blink.\n\n- Size and position now go through one `SetWindowPos`.\n- Build clean, **81/81** tests pass.\n\n```csharp\n_window.PlaceDevice(x, s.Work.Top, w, h);\n```' }] },
-    { id: 3, bot: 2, desk: 3, title: 'Tests for the calendar reader', folder: F, ctx: 12, arrive: true, turns: [{ prompt: 'Write tests for Calendar.cs covering all-day events and repeating events.', stage: 'waking', t0: T0, steps: [], target: 'tests/Hover.Tests/CalendarTests.cs' }] },
-    { id: 4, bot: 3, desk: 4, title: 'Upgrade three.js to 0.171', folder: 'B:\\site', ctx: 22, turns: [{ prompt: 'Upgrade three to 0.171 and fix anything that breaks.', stage: 'failed', t0: T0 - 2.3 * 60 * min, woke: 2.4, took: 48e3, steps: [['read', 'Read package.json'], ['run', 'Ran npm install three@0.171.0', 'failed']],
+    { id: 3, key: 'demo-3', bot: 2, desk: 3, title: 'Tests for the calendar reader', folder: F, ctx: 12, arrive: true, turns: [{ prompt: 'Write tests for Calendar.cs covering all-day events and repeating events.', stage: 'waking', t0: T0, steps: [], target: 'tests/Hover.Tests/CalendarTests.cs' }] },
+    { id: 4, key: 'demo-4', bot: 3, desk: 4, title: 'Upgrade three.js to 0.171', folder: 'B:\\site', ctx: 22, turns: [{ prompt: 'Upgrade three to 0.171 and fix anything that breaks.', stage: 'failed', t0: T0 - 2.3 * 60 * min, woke: 2.4, took: 48e3, steps: [['read', 'Read package.json'], ['run', 'Ran npm install three@0.171.0', 'failed']],
       answer: 'I couldn\'t finish. npm install stopped with a peer dependency conflict: @react-three/fiber 8 needs three 0.170 or older.\n\nReply "upgrade fiber too" and I will move both together.' }] },
-    { id: 5, bot: 4, desk: 2, title: 'Upgrade the office to three.js 0.171', folder: 'B:\\site', ctx: 9,
+    { id: 5, key: 'demo-5', bot: 4, desk: 2, title: 'Upgrade the office to three.js 0.171', folder: 'B:\\site', ctx: 9,
       ask: { id: 'a1', kind: 'execute', title: 'Wants to run a command', line: 'Wants to run npm install', command: 'npm install three@0.171.0', reason: 'Installs packages or uses the network', danger: false, allow: 'Run', more: 0 },
       turns: [{ prompt: 'Upgrade three to 0.171 and fix anything that breaks.', stage: 'waiting', act: 'Running', file: 'npm install three@0.171.0', t0: T0 - 0.6 * min, woke: 2, steps: [['read', 'Read package.json'], ['run', 'Running npm install three@0.171.0']] }] },
+    // A helper Andrej asked for: a bot at a desk of its own, shown under Andrej on the task board.
+    { id: 6, key: 'demo-6', bot: 5, desk: 5, title: 'Write tests for expired refresh tokens', folder: F, ctx: 6, ext: { Orch: { Parent: 'demo-1', Depth: 1 } },
+      turns: [{ prompt: 'Write tests for refresh tokens older than 30 days: each must get a 401.', stage: 'working', act: 'Editing', file: 'tests/refresh.test.ts', target: 'tests/refresh.test.ts', t0: T0 - 0.9 * min, woke: 2.2, steps: [['read', 'Read src/auth/refresh.ts']] }] },
   ];
 }
 
@@ -959,7 +977,7 @@ function fromHost(m) {
   if (m.sessions.some(h => h.turnsFrom != null && !(sessions.find(x => x.id === h.id)?.raw?.length >= h.turnsFrom))) { host?.postMessage({ type: 'needState' }); return; }
   // In the notch the office fills the shape, edge to edge.
   document.body.classList.toggle('notch', !m.window);
-  canStart = m.canStart; maxRunning = m.maxRunning; hostBrowser = !!m.browser; spacesOn = !!m.spaces; inWindow = !!m.window; syncBig(); if (m.tools) tools = m.tools; if (!toolPicked && m.tool) newTool = m.tool;
+  canStart = m.canStart; maxRunning = m.maxRunning; helpersOK = !!m.helpers; hostBrowser = !!m.browser; spacesOn = !!m.spaces; inWindow = !!m.window; syncBig(); if (m.tools) tools = m.tools; if (!toolPicked && m.tool) newTool = m.tool;
   if (m.history) history = m.history;
   defaultFolder = m.folder || null; if (!newFolder) newFolder = defaultFolder;
   const seen = new Set();
@@ -973,12 +991,12 @@ function fromHost(m) {
     Object.assign(turns[i], { act: h.act, pose: h.pose, file: h.file });
     let s = sessions.find(x => x.id === h.id);
     if (!s) {
-      s = { id: h.id, key: h.key, files: h.files, tool: h.tool, bot: h.bot, desk: h.seat, title: h.title, folder: h.folder, ctx: h.ctx, ask: h.ask, access: h.access, testing: h.testing, browsing: h.browsing, apps: h.apps, space: h.space, turns, raw };
+      s = { id: h.id, key: h.key, files: h.files, tool: h.tool, bot: h.bot, desk: h.seat, title: h.title, folder: h.folder, ctx: h.ctx, ask: h.ask, access: h.access, testing: h.testing, browsing: h.browsing, apps: h.apps, space: h.space, ext: h.ext, project: h.project, checks: h.checks, turns, raw };
       sessions.push(s); spawn(s, !firstState && last(s).stage === 'waking');
     } else {
       turns.forEach((t, k) => { const old = s.turns[k]; if (t.answer && !(old && old.answer)) t.fresh = !firstState; });
       if (last(s).stage === 'waking' && s.turns.length !== turns.length && s.b.seated) s.b.sinceSeat = 0;
-      Object.assign(s, { files: h.files, title: h.title, folder: h.folder, ctx: h.ctx, ask: h.ask, access: h.access, testing: h.testing, browsing: h.browsing, apps: h.apps, space: h.space, turns, raw });
+      Object.assign(s, { files: h.files, title: h.title, folder: h.folder, ctx: h.ctx, ask: h.ask, access: h.access, testing: h.testing, browsing: h.browsing, apps: h.apps, space: h.space, ext: h.ext, project: h.project, checks: h.checks, turns, raw });
     }
   }
   for (const s of [...sessions]) if (!seen.has(s.id)) retire(s);
@@ -1054,7 +1072,9 @@ function doReply(text, images = [], s = cur()) {
   if (wait) changed(s); else play(s, T);
 }
 function doNew(text, folder, images = []) {
-  if (host) { host.postMessage({ type: 'new', prompt: text, folder, images, tool: newTool, access: newAccessOf(tools.find(x => x.id === newTool) || tools[0]) }); return true; }
+  const acc = newAccessOf(tools.find(x => x.id === newTool) || tools[0]);
+  const ownBranch = acc !== 'read' && ownBranchOf(folder), helpers = helpersOK && newTool !== 'opencode' && helpersPicked;
+  if (host) { host.postMessage({ type: 'new', prompt: text, folder, images, tool: newTool, access: acc, ownBranch, helpers }); delete folderInfo[folder]; return true; }
   let desk = freeDesk();
   if (desk < 0) {
     const old = sessions.filter(s => !busy(s)).sort((a, b) => last(a).t0 - last(b).t0)[0];
@@ -1141,17 +1161,26 @@ function drawBoard() {
 }
 // The colon blinks with the real seconds, so the clock is the PC's clock: the blink
 // swaps between the two copies, and the canvases are drawn again only each minute.
+// The digits are seven-segment, not text: Pixelify Sans's bold 2 reads as an 8 at this
+// size, and its digits differ in width, so the unlit 88:88 did not sit under them.
+// Segments a to g: top, upper right, lower right, bottom, lower left, upper left, middle.
+const SEG = [[1, 0, 13, 3], [12, 1, 3, 12], [12, 14, 3, 12], [1, 24, 13, 3], [0, 14, 3, 12], [0, 1, 3, 12], [1, 12, 13, 3]];
+const SEG_ON = ['abcdef', 'bc', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'acdefg', 'abc', 'abcdefg', 'abcdfg'];
+const SEG_X = [10, 29, 52, 71], SEG_Y = 9;
 let clockKey = '';
 function drawClock() {
-  const d = new Date(), hh = String(d.getHours()).padStart(2, '0'), mm = String(d.getMinutes()).padStart(2, '0');
+  const d = new Date(), hhmm = String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0');
   clockPane.material.map = d.getSeconds() % 2 ? clockOff.t : clock.t;
-  if (clockKey === hh + mm + fontsIn) return; clockKey = hh + mm + fontsIn;
-  for (const [{ x, t: tex }, sep] of [[clock, ':'], [clockOff, ' ']]) {
+  if (clockKey === hhmm) return; clockKey = hhmm;
+  for (const [{ x, t: tex }, colon] of [[clock, true], [clockOff, false]]) {
     x.fillStyle = '#0f0d12'; x.fillRect(0, 0, 96, 44);
-    x.font = 'bold 30px "Pixelify Sans", monospace'; x.textBaseline = 'middle'; x.textAlign = 'center';
-    x.fillStyle = '#1e1414'; x.fillText('88 88', 48, 23);
-    x.fillStyle = '#ff8a3a'; x.fillText(hh + sep + mm, 48, 23);
-    x.textAlign = 'start'; tex.needsUpdate = true;
+    // The unlit segments first: they overlap the lit ones at the corners.
+    for (const on of [false, true]) SEG_X.forEach((dx, i) => SEG.forEach(([sx, sy, w, h], k) => {
+      if (SEG_ON[hhmm[i]].includes('abcdefg'[k]) !== on) return;
+      x.fillStyle = on ? '#ff8a3a' : '#1e1414'; x.fillRect(dx + sx, SEG_Y + sy, w, h);
+    }));
+    x.fillStyle = colon ? '#ff8a3a' : '#1e1414'; x.fillRect(47, SEG_Y + 6, 3, 3); x.fillRect(47, SEG_Y + 18, 3, 3);
+    tex.needsUpdate = true;
   }
 }
 
@@ -1159,7 +1188,7 @@ function drawClock() {
 const fullDate = () => new Date().toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const PROPS = [
   { hint: () => 'Office overview', at: [5.4, 2.38, Z0 + 0.2, 2.6, 1.55, 0.35], pane: tvPane, go: () => openPanel('tv') },
-  { hint: () => 'Session board', at: [X0 + 0.2, 2.33, -0.7, 0.35, 1.75, 3], pane: boardPane, go: () => openPanel('board') },
+  { hint: () => 'Task board', at: [X0 + 0.2, 2.33, -0.7, 0.35, 1.75, 3], pane: boardPane, go: () => openBoard() },
   { hint: fullDate, at: [X0 + 0.2, 2.72, 1.8, 0.35, 0.62, 1.2], pane: clockPane, go: () => toast(fullDate()) },
   { hint: () => time === 'day' ? 'Make it night' : 'Make it day', at: [1.5, 2.3, Z0 + 0.2, 2.9, 2.1, 0.35], pane: skyPane, go: () => setTime(time === 'day' ? 'night' : 'day') },
   { hint: () => 'New task', at: [DOOR.x, 1.2, Z0 + 0.3, 1.3, 2.45, 0.5], go: () => openNew() },
@@ -1355,7 +1384,10 @@ function renderDrawer() {
   const T = last(s), st = T.stage, x = toolOf(s), hide = x.hideSteps;
   $('#dAv').innerHTML = `<span class="lg ${TOOLS[s.tool] ? s.tool : 'kiro'}" role="img" aria-label="${esc(x.name)}" title="${esc(x.name)}">${logo(s.tool)}</span>`;
   $('#dTitle').textContent = s.title; $('#dTitle').title = s.title;
-  const f = $('#dFolder'); f.innerHTML = FOLDER + `<span>${esc(short(s.folder) || s.folder || '')}</span>`; f.title = s.folder || ''; f.hidden = !s.folder;
+  // A task on its own branch shows the branch; its folder is Hover's, not one the user picked.
+  const f = $('#dFolder'), br = branchOf(s);
+  f.innerHTML = br ? BRANCH + `<span>${esc(br)}</span>` : FOLDER + `<span>${esc(short(s.folder) || s.folder || '')}</span>`;
+  f.title = br ? `Its own branch, from ${short(s.project) || 'the project'}, in ${s.folder}` : s.folder || ''; f.hidden = !s.folder;
   const acc = $('#dAccess'), ac = ACCESS[s.access]; acc.hidden = !ac;
   if (ac) { acc.innerHTML = SHIELD + esc(ac[0]); acc.title = accessNote(s.access, s.tool); acc.className = 'chip ' + s.access; }
   const ctx = $('#ctx'); ctx.hidden = s.ctx == null;
@@ -1394,7 +1426,7 @@ function renderDrawer() {
   if (typing != null) { const box = th.querySelector(`[data-qt="${typing}"]`); if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); } }
   const b = busy(s);
   $('#input').placeholder = s.archived ? `Reply to wake ${x.name} and carry on…` : s.ask ? `Or tell ${s.b.name} what to do instead…` : b ? `Reply. ${s.b.name} reads it when this run ends` : `Reply to ${s.b.name}…`;
-  $('#dDel').hidden = false; renderPill('#dModel', s.tool); syncSend();
+  $('#dDel').hidden = false; $('#dBoard').hidden = !!s.archived; renderPill('#dModel', s.tool); syncSend(); renderSurf();
 }
 // Over the composer while a run goes: what the agent does now, for how long, and
 // Stop. Amber while it waits for the user.
@@ -1431,15 +1463,7 @@ function renderPanel() {
     if (had) { const f = body.querySelector('#hFind'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
     return;
   }
-  if (panel === 'board') {
-    $('#pTitle').textContent = 'Session board';
-    $('#pSub').textContent = `${sessions.length} of ${DESKS.length} desks in use`;
-    body.innerHTML = `<div class="kanban">${COLS.map(([h, c, st]) => {
-      const list = sessions.filter(s => st.includes(last(s).stage));
-      return `<div class="col"><h4 style="--k:${c}">${h[0] + h.slice(1).toLowerCase()}<span>${list.length}</span></h4>${list.map(s => { const T = last(s);
-        return `<button class="card st-${T.stage}" data-open="${s.id}">${LOGO(s.b.css)}<span class="ct"><b>${esc(s.b.name)}${badge(s.tool)} · ${WORD[T.stage]}</b><span>${esc(s.title)}</span><em>${ago(T.t0)}${T.steps.length ? ` · ${T.steps.length} step${T.steps.length === 1 ? '' : 's'}` : ''}</em></span></button>`; }).join('') || '<p class="none">Nobody here</p>'}</div>`;
-    }).join('')}</div>`;
-  } else {
+  {
     $('#pTitle').textContent = 'Office overview';
     $('#pSub').textContent = `Up to ${maxRunning === 1 ? 'one task runs' : maxRunning + ' tasks run'} at once, across ${tools.map(t => t.name).join(', ').replace(/, ([^,]*)$/, ' and $1')}`;
     const stats = [['Working', count(['waking', 'working', 'waiting']), 'var(--li)'], ['Done', count(['done']), 'var(--ok)'], ['Failed', count(['failed']), 'var(--bad)'], ['Stopped', count(['stopped']), 'var(--stop)']];
@@ -1451,7 +1475,7 @@ function changed(s) {
   // The desk's panel asks Hover again (throttled), rather than redrawing from nothing.
   if (panel === 'desk') { if (!s || s.id === desk?.id) { deskDirty = true; screenPulse(); if (desk?.ui.tab === 'screen') renderDesk(); } }
   if (deskMenuFor != null && (!s || s.id === deskMenuFor)) renderDeskMenu();
-  drawBoard(); if (panel !== 'desk') renderPanel(); renderAsks();
+  drawBoard(); renderBoard(); renderSurf(); if (panel !== 'desk') renderPanel(); renderAsks();
   if (s && s.id === sel && drawerOpen) renderDrawer();
 }
 
@@ -1547,25 +1571,161 @@ addEventListener('keydown', e => {
 });
 
 const clockOf = t0 => { const n = Math.max(0, Math.floor((Date.now() - t0) / 1000)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
-setInterval(() => { if (paused) return; for (const lt of document.querySelectorAll('#thread .sum .tm, #deskMenu .tm, #pBody .sptm[data-t0]')) lt.textContent = clockOf(+lt.dataset.t0); }, 1000);
+setInterval(() => { if (paused) return; for (const lt of document.querySelectorAll('#thread .sum .tm, #deskMenu .tm, #board .tm, #pBody .sptm[data-t0]')) lt.textContent = clockOf(+lt.dataset.t0); }, 1000);
 function openSession(id) {
-  closePanel(true); fold();
+  // On the board a desk tab stays open beside the chat, and follows it to this session.
+  const tab = boardOn && panel === 'desk' && desk ? desk.ui.tab : null;
+  if (!tab) closePanel(true);
+  fold();
   viewing = null; sel = id; drawerOpen = true; view.classList.add('open'); $('#drawer').classList.add('open'); $('#drawer').setAttribute('aria-hidden', 'false');
   host?.postMessage({ type: 'open', id });
-  renderDrawer(); drawTV();
+  if (tab && desk.id !== id) openDesk(id, tab);
+  renderDrawer(); drawTV(); syncBoard();
 }
-function closeDrawer() { if (drawerOpen && !viewing) host?.postMessage({ type: 'close' }); viewing = null; drawerOpen = false; view.classList.remove('open'); $('#drawer').classList.remove('open'); $('#drawer').setAttribute('aria-hidden', 'true'); }
+function closeDrawer() { if (drawerOpen && !viewing) host?.postMessage({ type: 'close' }); viewing = null; drawerOpen = false; view.classList.remove('open'); $('#drawer').classList.remove('open'); $('#drawer').setAttribute('aria-hidden', 'true'); syncBoard(); }
 function openPanel(kind) {
-  if (drawerOpen) closeDrawer();
+  // The board keeps the chat beside a desk tab; anything else opens as it does in the room.
+  if (drawerOpen && !(boardOn && kind === 'desk')) closeDrawer();
   fold();
   if (kind !== 'desk') leaveDesk();
   panel = kind; view.classList.add('open'); $('#panel').classList.add('open'); $('#panel').classList.toggle('wide', kind === 'desk'); $('#panel').setAttribute('aria-hidden', 'false');
   $('#pBody').classList.toggle('desk', kind === 'desk'); if (kind !== 'desk') $('#pBody').innerHTML = '';
-  renderPanel();
+  renderPanel(); syncBoard();
 }
-function closePanel(keepOpen) { if (!panel) return; leaveDesk(); panel = null; $('#panel').classList.remove('open'); $('#panel').setAttribute('aria-hidden', 'true'); if (!keepOpen) view.classList.remove('open'); }
+function closePanel(keepOpen) { if (!panel) return; leaveDesk(); panel = null; $('#panel').classList.remove('open'); $('#panel').setAttribute('aria-hidden', 'true'); if (!keepOpen) view.classList.remove('open'); syncBoard(); }
 let toastTimer;
 function toast(text) { const t = $('#toast'); t.textContent = text; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2800); }
+
+// ── The task board: the cork board on the wall, close up ────────────────
+// A click on the board (or B) moves the camera in on it, and the board fills the
+// office: every task as a card, by the wall board's columns. Picking a card docks its
+// chat beside the board, and a desk tab beside the chat. Esc steps back (the tab, then
+// the chat, then the office), and the notch folding leaves it, so the notch always
+// opens on the room. The room stops drawing while the board covers it.
+let boardOn = false, boardCovers = false, boardTimer = 0, boardLast = null, boardHTML = '';
+const BRANCH = '<svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8.5v7M18 10.5c0 4-6 3-11 6"/></svg>';
+const leadKey = s => s.ext?.Orch?.Parent || null;
+const helpersOf = s => s.key ? sessions.filter(x => leadKey(x) === s.key) : [];
+// A helper's prompt is Hover's framing round its lead's brief (orch.go helperPrompt): the card shows the brief.
+const titleOf = s => {
+  if (!/^\[Hover helper task\]/.test(s.title || '')) return s.title;
+  const p = s.turns?.[0]?.prompt || '', m = /Access: [^\n]*\n\n([\s\S]*?)(?:\n\nWhen you are done|$)/.exec(p);
+  return (m?.[1] || '').replace(/\s+/g, ' ').trim() || 'A job for its lead';
+};
+const branchOf = s => s.ext?.Workspace?.Kind === 'worktree' ? s.ext.Workspace.Branch || null : null;
+function openBoard(pick) {
+  if (boardOn) { if (pick != null && sessions.some(s => s.id === pick)) openSession(pick); return; }
+  closeDeskMenu(); closeHud(); fold(); closeMenu();
+  // What was open comes along: the chat, or the desk tab (with its chat).
+  const tab = panel === 'desk' && desk ? desk.ui.tab : null;
+  const want = pick ?? (drawerOpen && !viewing ? sel : null) ?? (tab ? desk.id : null) ?? boardLast;
+  if (panel && panel !== 'desk') closePanel(true);
+  if (drawerOpen && viewing) closeDrawer();
+  boardOn = true; boardHTML = ''; view.classList.add('board'); $('#board').setAttribute('aria-hidden', 'false');
+  renderBoard();
+  if (want != null && sessions.some(s => s.id === want)) { openSession(want); if (tab && desk?.id !== want) openDesk(want, tab); }
+  syncBoard();
+  // The room is drawn until the board has come up over it, then not at all.
+  clearTimeout(boardTimer); boardTimer = setTimeout(() => { if (boardOn) boardCovers = true; }, still ? 0 : 560);
+  setTimeout(() => { if (boardOn && !$('#board').contains(document.activeElement) && !$('#drawer').contains(document.activeElement)) ($('#bCols .bcard.on') || $('#bCols .bcard') || $('#bNew')).focus({ preventScroll: true }); }, still ? 0 : 200);
+}
+// instant: the notch folded, so nobody sees it go; the camera is put back at once.
+function closeBoard(instant) {
+  if (!boardOn) return;
+  boardLast = drawerOpen && !viewing ? sel : panel === 'desk' && desk ? desk.id : boardLast;
+  if (panel) closePanel(true);
+  if (drawerOpen) closeDrawer();
+  boardOn = false; boardCovers = false; clearTimeout(boardTimer);
+  view.classList.remove('board', 'pick', 'desk', 'fold', 'open'); $('#board').setAttribute('aria-hidden', 'true');
+  if (instant) Object.assign(cam, { x: userView.x, y: 1.7, z: userView.z, zoom: userView.zoom });
+  wake();
+}
+// One step back: the tab beside the chat, the chat, then the office.
+function boardBack() { if (panel) closePanel(true); else if (drawerOpen) closeDrawer(); else closeBoard(); syncBoard(); }
+// The layout follows what is open: a chat docks (pick), a desk tab beside it (desk), and
+// the board folds to its logos when the three wouldn't fit.
+function syncBoard() {
+  if (!boardOn) return;
+  const pick = drawerOpen, dk = panel === 'desk', w = view.clientWidth;
+  view.classList.toggle('pick', pick); view.classList.toggle('desk', dk);
+  view.classList.toggle('fold', pick && (dk ? w < 1260 : w < 760));
+  renderBoard(); renderSurf();
+}
+function boardCard(s, help) {
+  const T = last(s), st = T.stage, b = busy(s), on = drawerOpen && !viewing && s.id === sel;
+  const ck = s.checks, br = branchOf(s), kids = help ? [] : helpersOf(s);
+  const when = b && T.t0 ? `<span class="bwhen tm" data-t0="${T.t0}">${clockOf(T.t0)}</span>` : T.t0 ? `<span class="bwhen">${esc(ago(T.t0 + (T.took || 0)))}</span>` : '';
+  const chips = [
+    br ? `<span class="bchip br" title="Works on its own branch, in a folder of its own">${BRANCH}${esc(br)}</span>`
+      : s.folder ? `<span class="bchip" title="${esc(s.folder)}">${FOLDER}${esc(short(s.project || s.folder))}</span>` : '',
+    ck?.state === 'fail' ? `<span class="bchip fail" title="Checks on the pull request">✗ ${ck.fail} failing</span>${ck.watching ? '' : `<button class="bchip fix" data-ckfix="${s.id}" title="Send the failing checks’ logs to ${esc(s.b.name)}">Fix</button>`}`
+      : ck?.state === 'pending' ? `<span class="bchip pend">◌ Checks running</span>` : ck?.state === 'pass' ? `<span class="bchip pass">✓ Checks pass</span>` : '',
+    ck?.watching ? `<span class="bchip" title="Hover sends ${esc(s.b.name)} the failures when the checks finish">${D.ICONS.eye}Watching${ck.rounds ? ` · ${ck.rounds}/3` : ''}</span>` : '',
+    kids.length ? `<span class="bchip">${ICON.agent}${kids.length} helper${kids.length === 1 ? '' : 's'}</span>` : '',
+  ].join('');
+  const ask = st === 'waiting' && s.ask ? `<div class="bask">${esc(s.ask.line || s.ask.title || 'Waiting for you')}</div>` : '';
+  return `<div class="bcard st-${st}${on ? ' on' : ''}" style="--c:${s.b.css}" role="button" tabindex="0" data-bopen="${s.id}" aria-label="${esc(`${s.b.name}, ${WORD[st] || st}: ${titleOf(s)}`)}"${on ? ' aria-current="true"' : ''}>`
+    + `<div class="bc1"><span class="bav">${LOGO(s.b.css)}${badge(s.tool)}</span><span class="bnm">${esc(s.b.name)}</span><span class="bst">${esc(help ? 'Helper · ' + (WORD[st] || st) : WORD[st] || st)}</span>${when}</div>`
+    + `<div class="bti" title="${esc(titleOf(s))}">${esc(titleOf(s))}</div>${ask}<div class="bmeta">${chips}</div>`
+    + (kids.length ? `<div class="bhelp">${kids.map(k => boardCard(k, true)).join('')}</div>` : '') + '</div>';
+}
+function renderBoard() {
+  if (!boardOn) return;
+  const lead = s => !leadKey(s) || !sessions.some(x => x.key === leadKey(s));
+  const need = sessions.filter(s => last(s).stage === 'waiting').length, work = sessions.filter(s => ['waking', 'working'].includes(last(s).stage)).length;
+  const sub = sessions.length ? [`${sessions.length} task${sessions.length === 1 ? '' : 's'}`, work && `${work} working`, need && `<span class="need">${need} need${need === 1 ? 's' : ''} you</span>`].filter(Boolean).join(' · ') : '';
+  // Within a column: those waiting on the user first, then the newest.
+  const order = (a, b) => (last(b).stage === 'waiting') - (last(a).stage === 'waiting') || (last(b).t0 || 0) - (last(a).t0 || 0);
+  const cols = sessions.length ? COLS.map(([h, c, st]) => {
+    const list = sessions.filter(s => lead(s) && st.includes(last(s).stage)).sort(order);
+    return `<section class="bcol" aria-label="${h[0] + h.slice(1).toLowerCase()}"><h4 style="--k:${c}"><i></i><b>${h}</b><span>${list.length}</span></h4><div class="blist">${list.map(s => boardCard(s)).join('') || '<p class="bnone">Nobody here</p>'}</div></section>`;
+  }).join('') : '<div class="bempty"><b>The office is quiet</b><span>Give Kiro, Codex, Cursor or OpenCode a task, and a bot walks in to do it.</span></div>';
+  const html = sub + '\u0000' + cols;
+  if (html === boardHTML) return;
+  boardHTML = html;
+  $('#bSub').innerHTML = sub;
+  const box = $('#bCols'), top = box.scrollTop, focus = document.activeElement?.closest?.('#bCols [data-bopen]')?.dataset.bopen;
+  box.innerHTML = cols; box.scrollTop = top;
+  if (focus) box.querySelector(`[data-bopen="${focus}"]`)?.focus({ preventScroll: true });
+}
+// On the board, the chat's header has the desk's tabs: each opens beside the chat.
+function renderSurf() {
+  // Once a tab is open, the panel's own row of tabs takes over.
+  const el = $('#dSurf'), s = boardOn && drawerOpen && !viewing && panel !== 'desk' && cur();
+  el.hidden = !s; if (!s) return;
+  const av = availOf(s), open = null;
+  const html = D.SURFACES.map(([id, nm, key]) => `<button data-surf="${id}" aria-pressed="${id === open}" title="${esc(nm)} (${key})${av[id][0] ? '' : ' · ' + esc(av[id][1])}" aria-label="${esc(nm)}"${av[id][0] ? '' : ' aria-disabled="true"'}>${D.ICONS[id]}</button>`).join('');
+  if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
+}
+$('#dSurf').addEventListener('click', e => {
+  const b = e.target.closest('[data-surf]'), s = cur(); if (!b || !s) return;
+  if (panel === 'desk' && desk?.id === s.id && desk.ui.tab === b.dataset.surf) { closePanel(true); syncBoard(); return; }
+  deskAsk(s, 'probe'); pickSurface(b.dataset.surf, s.id);
+});
+$('#bBack').onclick = () => closeBoard();
+$('#bNew').onclick = () => openNew();
+$('#dBoard').onclick = () => { const s = cur(); openBoard(s && !viewing ? s.id : null); };
+$('#bCols').addEventListener('click', e => {
+  const fix = e.target.closest('[data-ckfix]'); if (fix) { e.stopPropagation(); return fixChecks(sessions.find(x => x.id === +fix.dataset.ckfix)); }
+  const c = e.target.closest('[data-bopen]'); if (!c) return;
+  const id = +c.dataset.bopen;
+  if (drawerOpen && sel === id && !viewing) { closeDrawer(); syncBoard(); } else openSession(id);
+});
+$('#bCols').addEventListener('keydown', e => {
+  const c = e.target.closest('[data-bopen]'); if (!c || e.target.closest('button')) return;
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSession(+c.dataset.bopen); setTimeout(() => $('#input').focus(), 0); return; }
+  // Up and down walk the cards in the order they show.
+  const all = [...$('#bCols').querySelectorAll('[data-bopen]')], i = all.indexOf(c), d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (d) { e.preventDefault(); all[clampTo(i + d, 0, all.length - 1)]?.focus(); }
+});
+addEventListener('resize', () => syncBoard());
+// Fix: the PR's failing checks and the end of their logs go to the agent as a reply.
+function fixChecks(s) {
+  if (!s) return;
+  if (!host) { toast(`In Hover this sends the failing checks to ${s.b.name}.`); return; }
+  host.postMessage({ type: 'checks', id: s.id, op: 'fix' });
+  toast(busy(s) ? `${s.b.name} gets the failing checks after this run.` : `Sent the failing checks to ${s.b.name}.`);
+}
 
 // ── Moving around: drag to pan, wheel to zoom, double-click to reset ────
 // Where the user left the camera, kept across the page being dropped and made again.
@@ -1772,6 +1932,21 @@ function renderNew() {
   // Said only when something stops the task from starting.
   const why = !tool.ready ? tool.hint : !canStart ? `${maxRunning === 1 ? '1 task is' : maxRunning + ' tasks are'} running. Start another when one is done.` : full ? 'All six desks are busy. Stop or remove a session first.' : '';
   $('#nNote').textContent = why; $('#nNote').hidden = !why;
+  // Own branch: a Git project with a commit, for a task that may edit.
+  askFolder(newFolder);
+  const fi = folderInfo[newFolder], canBranch = !!fi?.ownBranch && acc !== 'read', own = canBranch && ownBranchOf(newFolder);
+  const nb = $('#nBranch'); nb.hidden = !canBranch; nb.setAttribute('aria-pressed', own);
+  nb.title = own ? `On: ${tool.name} works on a new branch, in a folder of its own. Click to work in the folder itself.` : `Off: ${tool.name} works in the folder itself. Click to give it its own branch.`;
+  nb.setAttribute('aria-label', `Own branch: ${own ? 'on' : 'off'}`);
+  // Helpers: the agent may ask other agents for help (OpenCode's shared server can't lead).
+  const canHelp = helpersOK && tool.id !== 'opencode', help = canHelp && helpersPicked;
+  const nh = $('#nHelp'); nh.hidden = !canHelp; nh.setAttribute('aria-pressed', help);
+  nh.title = help ? `On: ${tool.name} may ask other agents for help. Click to turn off.` : `Off: let ${tool.name} ask other agents for help.`;
+  nh.setAttribute('aria-label', `Helpers: ${help ? 'on' : 'off'}`);
+  const n = fi?.changes || 0, others = fi?.others || 0, info = !canBranch ? '' : own
+    ? `<b>Own branch</b> from ${esc(fi.branch || 'HEAD')}, in a folder of its own.${n ? ` ${n} uncommitted change${n === 1 ? ' stays' : 's stay'} in your checkout.` : ''}`
+    : others ? `${others} other agent${others === 1 ? ' is' : 's are'} working in this project. <b>Own branch</b> keeps their changes apart.` : '';
+  const ni = $('#nInfo'); ni.innerHTML = why ? '' : info; ni.hidden = !!why || !info;
   const draft = !!$('#nInput').value.trim() || attached.new.length > 0;
   $('#nGo').disabled = !tool.ready || !canStart || full || !newFolder || !draft;
   $('#nGo').title = !newFolder ? 'Choose a folder first' : `Start (Enter). ${tool.name} starts with ${ACCESS[acc][0].toLowerCase()}.`;
@@ -1941,7 +2116,8 @@ const deskGet = (s, what, arg) => deskCache.get(deskKey(s.id, what, arg));
 const deskSteps = s => s.turns.flatMap(t => (t.steps || []).map(stepOf));
 const deskOf = () => desk && sessions.find(x => x.id === desk.id);
 const uiOf = id => deskUI[id] ||= { tab: 'browser', url: null, file: null, find: '', open: new Set(), diffOpen: new Map(), agentOpen: new Set(), watch: false };
-const availOf = s => D.availability(probes[s.id], s, deskSteps(s));
+// The Agents tab is also where a lead's helpers switch is, so it opens wherever helpers can.
+const availOf = s => { const a = D.availability(probes[s.id], s, deskSteps(s)); if (helpersOK && s.tool !== 'opencode' && !leadKey(s)) a.agents = [true, '']; return a; };
 const clampTo = (v, a, b) => Math.max(a, Math.min(b, v));
 
 function deskAsk(s, what, arg) {
@@ -2068,8 +2244,8 @@ function openDeskSub(focus) {
   if (focus) sub.querySelector('button')?.focus();
 }
 function closeDeskSub() { if (!deskSubOpen) return; deskSubOpen = false; $('#deskSub').hidden = true; const row = $('#deskMenu [data-surface="browser"]'); row?.setAttribute('aria-expanded', 'false'); row?.classList.remove('open'); }
-function pickSurface(id) {
-  const s = sessions.find(x => x.id === (deskMenuFor ?? desk?.id)); if (!s) return;
+function pickSurface(id, sid) {
+  const s = sessions.find(x => x.id === (sid ?? deskMenuFor ?? desk?.id)); if (!s) return;
   const [ok, why] = availOf(s)[id];
   if (!ok) { toast(why); return; }
   if ((id === 'pr' || id === 'issues') && host) host.postMessage({ type: 'gh' });
@@ -2149,11 +2325,11 @@ function renderDesk() {
   if (tab === 'screen') return spacesOn ? renderSpace(s, el) : renderScreen(s, el);
   const html = tab === 'terminal' ? D.terminalHTML(deskGet(s, 'terminal'), bot)
     : tab === 'files' ? (ui.file ? D.fileHTML(deskGet(s, 'file', ui.file), ui.file) : D.filesHTML(deskGet(s, 'files'), ui, bot))
-    : tab === 'diff' ? D.diffHTML(deskGet(s, 'diff'), ui)
-    : tab === 'pr' ? D.prHTML(deskGet(s, 'pr'), t => md(t, s), gh, ui)
+    : tab === 'diff' ? wtBar(s) + D.diffHTML(deskGet(s, 'diff'), ui)
+    : tab === 'pr' ? D.prHTML(deskGet(s, 'pr'), t => md(t, s), gh, ui, checkActs(s, deskGet(s, 'pr')))
     : tab === 'issues' ? D.issuesHTML(deskGet(s, 'issues'), gh)
     : tab === 'linked' ? D.linkedHTML(deskGet(s, 'linked'))
-    : D.agentsHTML(deskGet(s, 'agents'), ui);
+    : delegateRow(s) + D.agentsHTML(deskGet(s, 'agents'), ui);
   if (html === deskHTML) return;
   // A pull request being written isn't redrawn under the user's typing.
   if (tab === 'pr' && document.activeElement?.closest?.('#pBody [data-prform]') && !ui.prDirty) return;
@@ -2373,7 +2549,7 @@ function onShow(m) {
   openDesk(s.id, tab);
 }
 // What is open, so a page made again (or one in a window) can show it again.
-window.hoverOpenState = () => panel === 'desk' && desk ? { desk: desk.id, tab: desk.ui.tab } : drawerOpen && cur() && !viewing ? { chat: cur().id } : {};
+window.hoverOpenState = () => Object.assign(boardOn ? { board: true } : {}, panel === 'desk' && desk ? { desk: desk.id, tab: desk.ui.tab, ...(boardOn && drawerOpen && !viewing ? { chat: cur().id } : {}) } : drawerOpen && cur() && !viewing ? { chat: cur().id } : {});
 // The host's viewer over the panel has loaded (on) or was let go (off): the boot view
 // shows under it until then.
 function onSpaceLoaded(m) {
@@ -2448,6 +2624,7 @@ $('#bigBtn').onclick = () => {
   else toast('In Hover this opens the office in its own window.');
 };
 function onRestore(m) {
+  if (m.board) { openBoard(m.chat ?? m.desk ?? null); if (m.desk != null && m.tab && sessions.some(s => s.id === m.desk)) openDesk(m.desk, m.tab); return; }
   if (m.desk != null && sessions.some(s => s.id === m.desk)) openDesk(m.desk, m.tab || 'browser');
   else if (m.chat != null && sessions.some(s => s.id === m.chat)) openSession(m.chat);
 }
@@ -2570,7 +2747,96 @@ $('#pBody').addEventListener('click', e => {
   if (t.closest('[data-vmlive]')) { ui.replay = null; renderDesk(); return; }
   const at = t.closest('[data-vmat]'); if (at) { const tt = +at.dataset.vmat, f = scr.frames; if (f.length) { let i = f.findIndex(x => x.t >= tt); if (i < 0) i = f.length - 1; ui.replay = i; ui.control = false; renderDesk(); } return; }
   if (t.closest('[data-saccess]')) { host?.postMessage({ type: 'screenAccess' }); return; }
+  if (t.closest('[data-wtmerge]')) { const s = deskOf(); if (s) askMerge(s); return; }
+  const fx = t.closest('[data-ckfix]'); if (fx) { fixChecks(deskOf()); return; }
+  if (t.closest('[data-ckwatch]')) { watchChecks(deskOf()); return; }
+  if (t.closest('[data-delegate]')) { delegate(deskOf()); return; }
+  const hp = t.closest('[data-helper]'); if (hp) { openSession(+hp.dataset.helper); return; }
 });
+
+// ── Own branch, checks and helpers, in the desk's tabs ──────────────────
+// A task on its own branch (a worktree Hover made): the Diff tab says how far the
+// branch is ahead and merges it into the checkout it came from, after asking.
+const wt = {}, wtAt = {};
+function wtStatus(s, force) {
+  if (!branchOf(s) || (!force && Date.now() - (wtAt[s.id] || 0) < 4000)) return;
+  wtAt[s.id] = Date.now();
+  if (host) host.postMessage({ type: 'worktree', id: s.id, op: 'status' });
+  else setTimeout(() => onWorktree({ id: s.id, op: 'status', ok: true, branch: branchOf(s), base: 'main', source: s.project, sourceBranch: 'main', ahead: 2, behind: 0, changed: 1, untracked: 0, canMerge: true }), 100);
+}
+function wtBar(s) {
+  const br = branchOf(s); if (!br) return '';
+  wtStatus(s);
+  const w = wt[s.id], into = w?.sourceBranch || s.ext.Workspace.Base || 'main', loose = w ? (w.changed || 0) + (w.untracked || 0) : 0;
+  const what = !w ? 'Reading the branch…' : !w.ok ? w.error || 'Couldn’t read the branch.'
+    : [w.ahead ? `${w.ahead} commit${w.ahead === 1 ? '' : 's'} ahead of ${into}` : `No commits beyond ${into} yet`, loose && `${loose} change${loose === 1 ? '' : 's'} not committed`].filter(Boolean).join(' · ');
+  const can = !!(w?.ok && w.canMerge && !busy(s));
+  const why = busy(s) ? `${s.b.name} is still working on it.` : w?.why || '';
+  // Why it can't merge is said in the bar, not only in the button's tooltip.
+  return `<div class="wtbar">${BRANCH}<b>${esc(br)}</b><span>${esc(what)}${w?.ok && !can && why ? `<em>${esc(why)}</em>` : ''}</span><button class="pbtn sm${can ? ' pri' : ''}" data-wtmerge${can ? '' : ` disabled title="${esc(why)}"`}>${loose ? 'Commit and merge' : 'Merge'} into ${esc(into)}</button></div>`;
+}
+function askMerge(s) {
+  const w = wt[s.id], br = branchOf(s); if (!w?.ok || !br) return;
+  const into = w.sourceBranch || 'main', loose = (w.changed || 0) + (w.untracked || 0);
+  $('#cfTitle').textContent = `Merge ${br} into ${into}?`;
+  $('#cfText').textContent = `${loose ? `Its ${loose} uncommitted change${loose === 1 ? ' is' : 's are'} committed first. ` : ''}The branch goes into ${into} in ${short(w.source || s.project) || 'your checkout'}. If anything conflicts, nothing is changed and the files are listed.`;
+  $('#cfYes').textContent = 'Merge';
+  confirmAction = () => {
+    if (!host) { toast(`Merged ${br} into ${into}.`); return; }
+    host.postMessage({ type: 'worktree', id: s.id, op: 'merge', commit: loose > 0 }); toast(`Merging ${br}…`);
+  };
+  $('#confirm').hidden = false; $('#cfNo').focus();
+}
+function onWorktree(m) {
+  const s = sessions.find(x => x.id === m.id);
+  if (m.op === 'status') wt[m.id] = m;
+  else if (m.op === 'merge') {
+    toast(!m.ok ? m.error || 'The merge didn’t work.' : m.conflicts?.length ? `${m.message} ${m.conflicts.slice(0, 3).join(', ')}${m.conflicts.length > 3 ? '…' : ''}` : m.message || 'Merged.');
+    if (s) { wtStatus(s, true); deskDirty = true; }
+  } else if (m.op === 'remove') toast(m.ok ? (m.done || []).join(' ') : m.error || (m.blockers || []).join(' '));
+  if (s && desk?.id === s.id && panel === 'desk') renderDesk();
+}
+// The PR tab: Fix sends the failing checks to the agent; Watch does that by itself
+// each time the checks finish failing (three rounds at most), and says when they pass.
+function checkActs(s, d) {
+  if (!d || d.error || d.create || d.setup) return '';
+  const ck = s.checks, watching = !!ck?.watching, fail = d.fail || 0;
+  const fix = fail ? `<button class="pbtn sm pri" data-ckfix>Fix with ${esc(s.b.name)}</button>` : '';
+  const watch = fail || d.pending || watching ? `<button class="pbtn sm" data-ckwatch aria-pressed="${watching}">${D.ICONS.eye}${watching ? 'Watching checks' : 'Watch checks'}</button>` : '';
+  const note = watching ? `<em>${ck.rounds ? `Round ${ck.rounds} of 3. ` : ''}When they finish, Hover sends ${esc(s.b.name)} any that failed.</em>` : '';
+  return fix || watch ? `<div class="ckacts">${fix}${watch}${note}</div>` : '';
+}
+function watchChecks(s) {
+  if (!s) return;
+  const on = !s.checks?.watching;
+  s.checks = { ...(s.checks || {}), watching: on };
+  if (host) host.postMessage({ type: 'checks', id: s.id, op: 'watch', on });
+  toast(on ? `Watching the checks. Failures go to ${s.b.name} when they finish.` : 'Stopped watching the checks.');
+  renderDesk(); renderBoard();
+}
+function onChecks(m) {
+  const s = sessions.find(x => x.id === m.id);
+  if (!m.ok) { toast(m.error || 'Couldn’t read the checks.'); if (s && m.op === 'watch') { s.checks = { ...(s.checks || {}), watching: !!m.watching }; renderBoard(); } }
+  else if (s && m.op === 'watch') s.checks = { ...(s.checks || {}), watching: !!m.watching };
+  if (s && desk?.id === s.id && panel === 'desk') renderDesk();
+}
+// The Agents tab: whether this agent may ask other agents for help, and the helpers it has.
+function delegateRow(s) {
+  if (!helpersOK || s.tool === 'opencode' || leadKey(s)) return '';
+  const on = !!s.ext?.Orch?.Delegation, kids = helpersOf(s);
+  const rows = kids.map(k => `<button class="lrow" data-helper="${k.id}">${LOGO(k.b.css)}<span class="lt"><b>${esc(k.b.name)} · ${esc(WORD[last(k).stage] || '')}</b><i>${esc(titleOf(k))}</i></span>${badge(k.tool)}</button>`).join('');
+  return `<div class="dlg"><span>Let ${esc(s.b.name)} ask other agents for help<em>${on ? 'Up to 6 helpers, 2 at once, each with this task’s access or less. They work at desks of their own.' : 'A helper works at a desk of its own and reports back.'}</em></span>`
+    + `<button class="tgl" role="switch" aria-checked="${on}" data-delegate aria-label="Let ${esc(s.b.name)} ask other agents for help"></button></div>`
+    + (rows ? `<h4 class="sh">Helpers</h4>${rows}` : '');
+}
+function delegate(s) {
+  if (!s) return;
+  const on = !s.ext?.Orch?.Delegation;
+  s.ext = { ...(s.ext || {}), Orch: { ...(s.ext?.Orch || {}), Delegation: on } };
+  if (host) host.postMessage({ type: 'delegation', id: s.id, on });
+  else toast(on ? `${s.b.name} can ask other agents for help.` : `${s.b.name} won’t ask other agents.`);
+  renderDesk();
+}
 $('#pBody').addEventListener('submit', e => {
   if (!desk || !e.target.matches('[data-baddr],[data-prform]')) return;
   e.preventDefault();
@@ -2691,8 +2957,13 @@ function askDelete(s) {
   $('#cfTitle').textContent = 'Delete this session?';
   $('#cfYes').textContent = 'Delete';
   $('#cfText').textContent = `“${s.title}” goes from the office and the history${busy(s) ? ', and its run is stopped' : ''}. This can’t be undone.`;
+  // Its own branch's folder can go too; the branch stays, and nothing unsaved is lost.
+  const br = !s.archived && branchOf(s);
+  $('#cfOpt').hidden = !br; $('#cfOptBox').checked = true;
+  $('#cfOptText').textContent = br ? `Also remove its folder. Branch ${br} stays, and the folder is kept if anything in it isn’t committed.` : '';
   confirmAction = () => {
-    if (host) host.postMessage({ type: 'delete', ...(s.archived ? { key: s.key } : { id: s.id }) });
+    const removeWorktree = !!br && $('#cfOptBox').checked;
+    if (host) host.postMessage({ type: 'delete', ...(s.archived ? { key: s.key } : { id: s.id }), ...(removeWorktree ? { removeWorktree } : {}) });
     else if (sessions.includes(s)) retire(s);
     history = history.filter(h => h.key !== s.key);
     if (cur() === s) closeDrawer();
@@ -2700,7 +2971,7 @@ function askDelete(s) {
   };
   $('#confirm').hidden = false; $('#cfNo').focus();
 }
-function closeConfirm() { $('#confirm').hidden = true; confirmAction = null; }
+function closeConfirm() { $('#confirm').hidden = true; $('#cfOpt').hidden = true; confirmAction = null; }
 $('#cfNo').onclick = closeConfirm;
 $('#cfYes').onclick = () => { const a = confirmAction; closeConfirm(); a?.(); };
 $('#confirm').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closeConfirm(); } });
@@ -2728,11 +2999,15 @@ $('#histBtn').onclick = () => { closeHud(); panel === 'history' ? closePanel() :
 $('#setBtn').onclick = () => { closeHud(); if (host) host.postMessage({ type: 'settings' }); else toast('In Hover this opens Settings.'); };
 $('#nInput').addEventListener('input', renderNew);
 $('#nInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#nGo').click(); } });
+$('#nBranch').onclick = () => { branchPicked[newFolder] = !ownBranchOf(newFolder); renderNew(); };
+$('#nHelp').onclick = () => { helpersPicked = !helpersPicked; renderNew(); };
 $('#nFolder').onclick = () => { if (host) host.postMessage({ type: 'pickFolder', folder: newFolder }); else toast('In Hover this opens a folder picker.'); };
 $('#nGo').onclick = () => { const v = $('#nInput').value.trim(); if ($('#nGo').disabled) return; if (doNew(v, newFolder, attached.new.slice())) { attached.new.length = 0; renderPics('new'); $('#nInput').value = ''; fold(); } };
 addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if (fab !== 'rest') fold(); else if (drawerOpen) closeDrawer(); else if (panel) closePanel(); else host?.postMessage({ type: 'fold' }); return; }
+  if (e.key === 'Escape') { if (fab !== 'rest') fold(); else if (boardOn) boardBack(); else if (drawerOpen) closeDrawer(); else if (panel) closePanel(); else host?.postMessage({ type: 'fold' }); return; }
   if (e.target.closest('textarea,input')) return;
+  if (e.key.toLowerCase() === 'b' && !e.metaKey && !e.ctrlKey && !e.altKey && deskMenuFor == null && fab === 'rest' && $('#confirm').hidden) { e.preventDefault(); boardOn ? closeBoard() : openBoard(); return; }
+  if (boardOn) return;
   if (e.key === '+' || e.key === '=') zoomBy(1.25); else if (e.key === '-') zoomBy(0.8); else if (e.key === '0') resetView();
 });
 host?.addEventListener('message', e => {
@@ -2740,7 +3015,7 @@ host?.addEventListener('message', e => {
   if (m.type === 'state') fromHost(m);
   else if (m.type === 'toast') toast(m.text);
   else if (m.type === 'transcript') showTranscript(m.session);
-  else if (m.type === 'visible') { paused = !m.on; wake(); beats.follow(m.on); screenPulse(); if (m.on && pendingShow) { const p = pendingShow; pendingShow = null; onShow(p); } }
+  else if (m.type === 'visible') { if (!m.on && boardOn && !inWindow) closeBoard(true); paused = !m.on; wake(); beats.follow(m.on); screenPulse(); if (m.on && pendingShow) { const p = pendingShow; pendingShow = null; onShow(p); } }
   else if (m.type === 'desk') onDesk(m);
   else if (m.type === 'screen') onScreen(m);
   else if (m.type === 'agentBrowser') onAgentBrowser(m);
@@ -2754,6 +3029,10 @@ host?.addEventListener('message', e => {
   else if (m.type === 'restore') onRestore(m);
   else if (m.type === 'gh') onGh(m);
   else if (m.type === 'deskAction') onDeskAction(m);
+  else if (m.type === 'inspectFolder') { if (m.folder) { folderInfo[m.folder] = m; if (fab === 'open') renderNew(); } }
+  else if (m.type === 'worktree') onWorktree(m);
+  else if (m.type === 'checks') onChecks(m);
+  else if (m.type === 'notify') toast(m.text || m.title);
   else if (m.type === 'folder') { newFolder = m.text; renderNew(); $('#nInput').focus(); }
   // The notch's Review on a question: its chat opens here.
   else if (m.type === 'reveal') { if (sessions.some(s => s.id === m.id)) openSession(m.id); }
@@ -2822,7 +3101,7 @@ const v3 = new THREE.Vector3();
 const FOCUS = { board: [X0 + 1.2, 2.1, -0.7, 2.6], tv: [5.2, 1.6, Z0 + 1.6, 1.35], history: [X0 + 1.4, 1.4, -3.5, 1.35] };
 function frame(now) {
   // Hover says when the page is out of sight; nothing is drawn until it's back.
-  if (paused) { looping = false; return; }
+  if (paused || boardCovers) { looping = false; return; }
   requestAnimationFrame(frame);
   const raw = (now - prev) / 1000; prev = now;
   if (raw > 0.004 && raw < 0.05) vsync += (raw - vsync) * 0.1;
@@ -2868,7 +3147,8 @@ function frame(now) {
   const dk = panel === 'desk' && desk && sessions.find(x => x.id === desk.id);
   const s = drawerOpen && !viewing && cur(), side = W < 700 ? 0 : (dk ? Math.min(720, W - 24) : Math.min(424, W * 0.42)) / 2;
   const aim = (x, y, z, zoom) => { const off = side * 2 * halfWidth(zoom) / W; Object.assign(camTo, { x: x + RIGHT.x * off, y, z: z + RIGHT.z * off, zoom }); };
-  if (s) aim(s.b.x, 0.9, s.b.z, W < 700 ? 1.3 : 1.45);
+  if (boardOn) Object.assign(camTo, { x: FOCUS.board[0], y: FOCUS.board[1], z: FOCUS.board[2], zoom: 3.4 });
+  else if (s) aim(s.b.x, 0.9, s.b.z, W < 700 ? 1.3 : 1.45);
   else if (dk) aim(dk.b.x + 0.3, 0.9, dk.b.z, W < 700 ? 1.3 : 1.6);
   else if (panel && FOCUS[panel]) aim(...FOCUS[panel]);
   else Object.assign(camTo, { x: userView.x, y: 1.7, z: userView.z, zoom: userView.zoom });
@@ -2910,7 +3190,8 @@ resize(); addEventListener('resize', resize);
 for (const s of sessions) spawn(s, !!s.arrive);
 setTime(Q.get('time') ?? manualTime);
 drawBoard(); drawClock(); clampView(); renderTools(); renderNew();
-if (!host) { play(sessions[0], last(sessions[0]), 3); play(sessions[2], last(sessions[2])); }
+// ?frozen (tests/visual): the demo holds still, so each state looks the same every time.
+if (!host && !Q.has('frozen')) { play(sessions[0], last(sessions[0]), 3); play(sessions[2], last(sessions[2])); }
 // The background E2E harness's hook (tests/macos/e2e): only when it sets hoverE2E
 // before the page loads; Hover itself never does.
 if (host && window.hoverE2E) window.__office = {
@@ -2930,10 +3211,13 @@ var e2eNow = 0;
 if (!host && /[?&]debug\b/.test(location.search)) window.__office = {
   gh: m => onGh(m),
   drag: m => onTeleportDrag(m),
+  // The wall canvases as pictures, for tests/visual's golden check.
+  canvases: () => ({ clock: clock.c.toDataURL(), clockOff: clockOff.c.toDataURL(), tv: tv.c.toDataURL(), board: board.c.toDataURL() }),
   hold(id, stage, steps, extra = {}) { const s = sessions.find(x => x.id === id); clearTimeout(timers[s.id]); const T = last(s); Object.assign(T, { stage, steps, answer: '' }); Object.assign(s, extra); changed(s); },
 };
 if (Q.has('open')) openSession(+Q.get('open'));
 if (Q.has('panel')) openPanel(Q.get('panel'));
+if (Q.has('board')) openBoard(Q.get('board') ? +Q.get('board') : null);
 if (Q.has('f')) document.querySelector(`#force [data-f="${Q.get('f')}"]`)?.click();
 // Preview only: where a desk is on screen, and ?desk=<id> (its menu) or ?desk=<id>:<surface>.
 if (!host) {
@@ -2951,7 +3235,7 @@ if (!host) {
   }, 1500);
 }
 // The canvases are drawn again once the pixel font is in (their keys include fontsIn).
-document.fonts?.ready.then(() => { fontsIn = 1; drawBoard(); drawClock(); drawTV(); });
+document.fonts?.ready.then(() => { fontsIn = 1; drawBoard(); drawTV(); });
 wake();
 host?.postMessage({ type: 'ready' });
 window.READY = true;

@@ -445,8 +445,8 @@ func (k *KiroSessions) StartIn(tool core.AgentTool, folder, prompt string, image
 	return k.StartBound(tool, folder, prompt, images, access, cloud, core.SessionExt{})
 }
 
-// StartBound is StartIn, with the links ext names (a chat made by an earlier version may
-// still name its worktree). False also while a checkpoint restore holds that folder.
+// StartBound is StartIn, with the links ext names (the worktree of a task's own branch,
+// the orchestration's). False also while a checkpoint restore holds that folder.
 func (k *KiroSessions) StartBound(tool core.AgentTool, folder, prompt string, images []string, access *string, cloud []string, ext core.SessionExt) (KiroSession, bool) {
 	k.mu.Lock()
 	_, isHeld := Held(folder)

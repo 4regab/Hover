@@ -1,0 +1,21 @@
+[
+  { "name": "office", "query": "frozen&debug", "canvases": true },
+  { "name": "board", "query": "frozen&debug&board" },
+  { "name": "board-chat", "query": "frozen&debug&board=2" },
+  { "name": "board-chat-diff", "query": "frozen&debug&board=2&desk=2:diff", "wait": 800 },
+  { "name": "board-chat-pr", "query": "frozen&debug&board=2&desk=2:pr", "wait": 800 },
+  { "name": "board-chat-agents", "query": "frozen&debug&board=1&desk=1:agents", "wait": 800 },
+  { "name": "board-notch", "query": "frozen&debug&board=2&desk=2:diff", "width": 1120, "height": 440, "wait": 800 },
+  { "name": "board-small", "query": "frozen&debug&board=1", "width": 760, "height": 560 },
+  { "name": "new-task", "query": "frozen&debug",
+    "js": "document.querySelector('#fabMain').click(); setTimeout(() => { document.querySelector('#fabTools [data-tool=\"kiro\"]').click(); const i = document.querySelector('#nInput'); i.value = 'Make the clock digits seven-segment'; i.dispatchEvent(new Event('input')); }, 100); 0",
+    "wait": 700 },
+  { "name": "office-chat", "query": "frozen&debug&open=1" },
+  { "name": "window-office", "query": "frozen&debug", "window": true },
+  { "name": "window-board", "query": "frozen&debug&board", "window": true },
+  { "name": "window-board-chat", "query": "frozen&debug&board=2&desk=2:diff", "window": true, "wait": 800 },
+  { "name": "window-board-new", "query": "frozen&debug&board", "window": true,
+    "js": "document.querySelector('#bNew').click(); setTimeout(() => document.querySelector('#fabTools [data-tool=\"kiro\"]').click(), 100); 0",
+    "wait": 700 },
+  { "name": "window-board-folded", "query": "frozen&debug&board=1&desk=1:pr", "window": true, "width": 900, "height": 600, "wait": 800 }
+]

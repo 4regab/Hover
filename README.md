@@ -19,7 +19,7 @@
 
 <p align="center">
   <a href="#install">Install</a> ·
-  <a href="#hover-for-macos-5026">macOS 5.0.26</a> ·
+  <a href="#hover-for-macos-5027">macOS 5.0.27</a> ·
   <a href="#getting-started">Getting started</a> ·
   <a href="#voice">Voice</a> ·
   <a href="#privacy-and-security">Privacy</a> ·
@@ -41,11 +41,31 @@ The agents run in the background in the folder you choose, up to three at once. 
 never opens a terminal for them. Every session is kept, encrypted, so you can pick any of
 them up later.
 
-## Hover for macOS 5.0.26
+## Hover for macOS 5.0.27
 
-This release (branch `MacOS(Sci)`, tag `MacOSv5.0.26`) is about the Mac app: it uses far less
-memory, opens faster, fits the menu bar, and its agents know where they are. Measured on an
-Apple silicon MacBook Pro with Kiro and Codex signed in:
+This release (branch `MacOS(Sci)`, tag `MacOSv5.0.27`) makes the Mac app a place to run several
+agents on one project and follow their work to a green pull request:
+
+- **Task board.** Click the cork board on the office wall, or press B. Every task is a card in
+  Waking, Doing or Finished, with its branch, its pull request's checks and its helpers. Pick a
+  card and its chat opens beside the board, and the desk's tabs open beside the chat.
+- **Own branch.** A task can get its own Git branch in a folder of its own, so two agents in one
+  project don't edit the same files. It turns on by itself when another agent is busy there. The
+  Diff tab merges the branch back after asking.
+- **Helpers.** Agents can ask other agents for help; a helper shows under its lead on the board.
+- **CI checks.** **Fix** sends the agent the failing jobs and the end of their logs. **Watch
+  checks** does it each time they fail, three rounds at most, and tells you when they pass.
+- **Fixes.** The wall clock read 21:14 as "81 14"; it has seven-segment digits now. In Hover's
+  window the close, minimise and zoom buttons no longer sit on the board's header. With the
+  sandbox on, Hover's own agent tools start again.
+
+See [CHANGELOG.md](CHANGELOG.md) for the details.
+
+### 5.0.26
+
+5.0.26 was about the Mac app's weight: it uses far less memory, opens faster, fits the menu bar,
+and its agents know where they are. Measured on an Apple silicon MacBook Pro with Kiro and Codex
+signed in:
 
 | | Before (5.0.24) | Now |
 |---|---:|---:|
@@ -87,6 +107,9 @@ Install it from source (below): `scripts/build-macos.sh`, then move
 | | |
 |---|---|
 | **Agent office** | Pick a folder, type a task, and the agent works there in the background. Each session gets a bot at a desk. |
+| **Task board** | macOS. Click the cork board on the office wall, or press B: every task as a card, by Waking, Doing and Finished, with its branch, its pull request's checks and its helpers. Pick a card and its chat opens beside the board; the desk's tabs (Diff, Terminal, Pull request…) open beside the chat. Esc steps back to the office, and the notch always opens on the room. |
+| **Own branch** | macOS. The branch button in the new-task box gives a task its own Git branch, in a folder of its own, so two agents in one project don't edit the same files. It turns on by itself when another agent is busy in the project. The Diff tab merges the branch back into your checkout, after asking; deleting the task can remove its folder and keeps the branch. |
+| **CI checks** | macOS. When a pull request's checks fail, **Fix** (on the board's card and in the Pull request tab) sends the agent the failing jobs and the end of their logs. **Watch checks** does it by itself each time they finish failing, three rounds at most, and tells you when they pass. Hover never merges. |
 | **Readable answers** | Headings, tables, checklists, images and flowcharts. Code is colour-coded, and diffs have line numbers. Command output shows the real exit code. |
 | **Honest activity** | The chat shows only the thinking, subagents and changes the agent actually reports. Nothing is made up. |
 | **Ask before acting** | Set a tool or a task to ask first. Approve, trust or deny each request in the notch, over the bot, or in the chat. |
@@ -125,7 +148,7 @@ Download the latest build from [Releases](https://github.com/4regab/Hover/releas
 | Windows 10/11 (x64) | `Hover-Setup-<version>.exe`. It installs over a 2.x or a 5.x install in place and keeps your data. Windows 10 version 2004 or newer. |
 | Ubuntu 22.04+ and Debian-based (x64) | `hover_<version>_amd64.deb` |
 | Other Linux (x64) | `hover-<version>-linux-x86_64.tar.gz`, or [build from source](#build-from-source) |
-| macOS 14+ (Apple Silicon or Intel) | `Hover-<version>-macos-arm64.dmg` (Apple silicon) or `Hover-<version>-macos-x64.dmg` (Intel). Open it and drag Hover to Applications. It isn't notarized yet, so open it the first time with right-click → Open. See [docs/MACOS.md](docs/MACOS.md). For 5.0.26, [build it from source](#build-from-source). |
+| macOS 14+ (Apple Silicon or Intel) | `Hover-<version>-macos-arm64.dmg` (Apple silicon) or `Hover-<version>-macos-x64.dmg` (Intel). Open it and drag Hover to Applications. It isn't notarized yet, so open it the first time with right-click → Open. See [docs/MACOS.md](docs/MACOS.md). For 5.0.27, [build it from source](#build-from-source). |
 
 Hover then lives in the tray (the menu bar on a Mac). Only one copy runs at a time: starting it again opens the
 dashboard of the copy that is already running.
@@ -290,6 +313,7 @@ There is no account, server or analytics.
 | Agent desktops (Cua Spaces) | off | off | ✓ on macOS 26+, Apple silicon |
 | Screen panel | ✓ | off (Wayland shows no other program's windows) | ✓ |
 | Desk card, helpers, Pull request tab | ✓ | ✓ | ✓ |
+| Task board, own branch, CI checks | off | off | ✓ |
 | Release package | installer | .deb, tarball | disk image (signed ad hoc) |
 
 On Windows Hover is a C# (WinUI 3) app that starts the Go backend, `hover-backend.exe`, the same
@@ -302,7 +326,8 @@ bots for an agent's own subagents show on every system.
 
 Where a feature is off, its switch says why. CI builds the Mac app. 5.0.26 was tested end to end
 on one Apple silicon Mac (launch, the notch, the office, real Kiro and Codex tasks, usage, agent
-desktops); an Intel Mac and the first-run permission prompts haven't been. See [docs/MACOS.md](docs/MACOS.md).
+desktops); an Intel Mac and the first-run permission prompts haven't been. 5.0.27's task board,
+own branch, helpers and CI checks were tested on the same Mac with real Kiro tasks. See [docs/MACOS.md](docs/MACOS.md).
 
 ## Build from source
 

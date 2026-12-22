@@ -127,8 +127,9 @@ that acts. Hover's hot keys are Carbon hot keys and the pointer is read with
   MCP server: `hover_show` (a desk tab, for a file inside the folder, the diff, a web
   address in the Browser tab, the terminal, the pull request, the issues or the screen; it
   waits while the office is closed), `hover_ask` (a question with 2 to 6 options in the
-  notch, answered there or in the chat; withdrawn after an hour or when the agent stops) and
-  `hover_office` (the agents at work). A call from a session whose turn is over is refused.
+  notch, answered there or in the chat; withdrawn after an hour or when the agent stops),
+  `hover_office` (the agents at work) and `hover_checks` (the CI checks of the branch's pull
+  request, with the end of the failing logs). A call from a session whose turn is over is refused.
 - **One-click agent setup**, with the makers' own installers. Off elsewhere.
 - **Computer use** is built for the Mac (Cua Driver's daemon and its permissions). Off
   elsewhere: "Computer use needs macOS."

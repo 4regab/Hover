@@ -4,8 +4,21 @@ package agents
 // Git folders a sandboxed tool must be able to write in a linked worktree, and the holds
 // that keep a checkpoint restore from sharing a folder with a running task.
 //
-// Tasks work in the folder they were given. Hover no longer makes a worktree for a task; a
-// chat made by an earlier version may still sit in one, and these functions still read it.
+// A task asked to have its own branch ("Own branch") gets a Git worktree of its own
+// (worktree.go), so two tasks never write over each other and a checkpoint restore in one
+// cannot touch the other; the session's folder is the worktree, so its terminal, files, diff
+// and checkpoints follow it. Other tasks work in the folder they were given. What is
+// promised:
+//   - A worktree starts from a committed state (the base ref picked, by default the branch
+//     the checkout is on). Changes not yet committed in the original checkout are neither
+//     included nor moved, discarded or touched; the plan says how many there are.
+//   - Making one copies no secrets, runs no setup script and checks out no submodules.
+//   - A folder that is not a Git project, a repository with no commit, a machine without git,
+//     a read-only task and a Kiro Web task work in the folder itself, and say why. Hover
+//     never runs `git init`.
+//   - Removing a worktree is refused while a task runs there or anything would be lost, and
+//     keeps the branch unless asked. The session's history stays either way.
+//   - A worktree isolates files, not processes: it is no OS sandbox.
 //
 // Everything here blocks (git runs); call it off the UI goroutine.
 

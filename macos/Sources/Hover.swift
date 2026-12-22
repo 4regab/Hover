@@ -415,7 +415,26 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         if let restore { dashboardOffice?.later(restore) }
         dashboardOffice?.setVisible(true); NSApp.activate(ignoringOtherApps: true); dashboard?.makeKeyAndOrderFront(nil)
+        placeWindowButtons()
     }
+    /// The page's top row (the task board's header, the HUD at the right) is 40 pt tall and
+    /// 16 pt from the top, under a 32 pt title bar: the window's close, minimise and zoom
+    /// buttons are moved down to its middle and the page told where they end, so the board's
+    /// header starts after them. AppKit puts them back when it lays out the title bar again
+    /// (a resize, full screen), so this runs after each of those. In full screen they are in
+    /// the menu bar, and the page's header starts at its usual inset.
+    func placeWindowButtons() {
+        guard let w = dashboard, let close = w.standardWindowButton(.closeButton), let mini = w.standardWindowButton(.miniaturizeButton),
+              let zoom = w.standardWindowButton(.zoomButton), let bar = close.superview?.superview else { return }
+        if w.styleMask.contains(.fullScreen) { dashboardOffice?.lights = 0; return }
+        let middle: CGFloat = 36, left: CGFloat = 20, step = mini.frame.minX - close.frame.minX
+        var f = bar.frame; f.size.height = middle * 2; f.origin.y = w.frame.height - f.height; bar.frame = f
+        for (i, b) in [close, mini, zoom].enumerated() { b.setFrameOrigin(NSPoint(x: left + CGFloat(i) * step, y: middle - b.frame.height / 2)) }
+        dashboardOffice?.lights = zoom.frame.maxX
+    }
+    func windowDidResize(_ notification: Notification) { if notification.object as? NSWindow === dashboard { placeWindowButtons() } }
+    func windowDidExitFullScreen(_ notification: Notification) { if notification.object as? NSWindow === dashboard { placeWindowButtons() } }
+    func windowDidEnterFullScreen(_ notification: Notification) { if notification.object as? NSWindow === dashboard { placeWindowButtons() } }
     func windowWillClose(_ notification: Notification) {
         if let web = dashboardOffice?.web { browsers.detach(from: web); spaceViewers.detach(from: web) }
         dashboardOffice?.setVisible(false)
@@ -618,6 +637,14 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case "toast":
             // A voice task the backend turned down says so on the voice card.
             if voice?.backendToast(m["text"] as? String ?? "") != true { office.deliver(m); dashboardOffice?.deliver(m) }
+        // The checks Hover watched for a task finished (internal/backend/checks.go): a system
+        // notification when they are switched on, and the office's toast.
+        case "notify":
+            if !smoke && UserDefaults.standard.bool(forKey: "notifications") {
+                let content = UNMutableNotificationContent(); content.title = m["title"] as? String ?? "Hover"; content.body = m["text"] as? String ?? ""; content.sound = .default
+                UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil), withCompletionHandler: nil)
+            }
+            office.deliver(m); dashboardOffice?.deliver(m)
         // An agent's hover_show: the desk's tab, kept until the page is there to open it.
         case "show": office.later(m); dashboardOffice?.later(m)
         case "backendFailure": fatal(m["text"] as? String ?? "Backend stopped")

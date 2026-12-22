@@ -219,6 +219,10 @@ final class Office: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     }
     /// Whether the page is in sight: it draws only then. A page that loads is told at once.
     private(set) var visible = false
+    /// Where the window's buttons end, in points from the left (0: none over the page). The
+    /// board's header starts after them; the page gets it again each time it loads.
+    var lights: CGFloat = 0 { didSet { if lights != oldValue { applyLights() } } }
+    private func applyLights() { web.evaluateJavaScript("document.documentElement.style.setProperty('--lights', '\(Int(lights.rounded(.up)))px')", completionHandler: nil) }
     func setVisible(_ on: Bool) {
         visible = on; deliver(["type": "visible", "on": on])
         if on { dropping?.cancel(); dropping = nil } else if !dashboard { scheduleDrop() }
@@ -264,6 +268,7 @@ final class Office: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         guard event.frameInfo.isMainFrame, event.frameInfo.request.url?.scheme == "hover", event.frameInfo.request.url?.host == "office", var m = event.body as? [String: Any] else { return }
         if m["type"] as? String == "ready" {
             ready = true; primed = false
+            if lights > 0 { applyLights() }
             if let lastState { deliver(lastState) }
             deliver(["type": "visible", "on": visible])
             if let r = reopen { reopen = nil; deliver(r) }

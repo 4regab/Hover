@@ -1346,7 +1346,12 @@ type PrBrief struct {
 	// State is "open", "merged" or "closed".
 	State   string
 	IsDraft bool
+	// Checks are its checks' counts, when gh's answer had them; nil when unknown.
+	Checks *CheckCounts
 }
+
+// CheckCounts are a pull request's checks by outcome (skipped ones are in none).
+type CheckCounts struct{ Fail, Pass, Pending int }
 
 // DeskProbe is the desk's probe: what the tiles say and which are grey.
 type DeskProbe struct {
@@ -1394,6 +1399,8 @@ type PrDetail struct {
 	// Checks are at most 30.
 	Checks                    []PrCheck
 	Pass, Fail, Pending, Skip int
+	// Rolled: gh's answer had the checks (statusCheckRollup), so the counts are known.
+	Rolled bool
 }
 
 // GhNeed is what gh needs before the panel can show anything.
@@ -2037,7 +2044,11 @@ func (d *Desk) Probe(s *DeskSnap) DeskProbe {
 		prReason = full.Error
 		if full.Data != nil {
 			dt := full.Data
-			pr = &PrBrief{dt.Number, dt.Title, dt.State, dt.IsDraft}
+			pr = &PrBrief{Number: dt.Number, Title: dt.Title, State: dt.State, IsDraft: dt.IsDraft}
+			// The same gh answer has the checks: their counts cost nothing more.
+			if dt.Rolled {
+				pr.Checks = &CheckCounts{Fail: dt.Fail, Pass: dt.Pass, Pending: dt.Pending}
+			}
 			// A Kiro Web session's changes are its pull request's; this folder's are not.
 			if cloud {
 				fromPr = [2]int64{int64(dt.Additions), int64(dt.Deletions)}
@@ -2730,18 +2741,9 @@ func prState(e core.JSON) string {
 func slim(e core.JSON) PrDetail {
 	var d PrDetail
 	if roll, ok := arr(e, "statusCheckRollup"); ok {
+		d.Rolled = true
 		for _, c := range roll {
-			conclusion := strings.ToUpper(ocText(deskFirst(ghStr(c, "conclusion"), ghStr(c, "state"))))
-			status := strings.ToUpper(ocText(ghStr(c, "status")))
-			state := "pending"
-			switch {
-			case conclusion == "SUCCESS":
-				state = "pass"
-			case slices.Contains([]string{"FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"}, conclusion):
-				state = "fail"
-			case slices.Contains([]string{"SKIPPED", "NEUTRAL", "STALE"}, conclusion), status == "COMPLETED":
-				state = "skip"
-			}
+			state := checkBucket(c)
 			switch state {
 			case "pass":
 				d.Pass++
@@ -2783,6 +2785,23 @@ func slim(e core.JSON) PrDetail {
 		d.Comments = len(c)
 	}
 	return d
+}
+
+// checkBucket is one entry of gh's statusCheckRollup (a check run or a commit status) as
+// "pass", "fail", "pending" or "skip". The desk's tally and the check watches
+// (checks.go) read it the same way, so the two never disagree.
+func checkBucket(c core.JSON) string {
+	conclusion := strings.ToUpper(ocText(deskFirst(ghStr(c, "conclusion"), ghStr(c, "state"))))
+	status := strings.ToUpper(ocText(ghStr(c, "status")))
+	switch {
+	case conclusion == "SUCCESS":
+		return "pass"
+	case slices.Contains([]string{"FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"}, conclusion):
+		return "fail"
+	case slices.Contains([]string{"SKIPPED", "NEUTRAL", "STALE"}, conclusion), status == "COMPLETED":
+		return "skip"
+	}
+	return "pending"
 }
 
 // deskFirst is the first that is there (Rust's Option::or).

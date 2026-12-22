@@ -1,8 +1,8 @@
 package core
 
 // ext.rs: what a session keeps beyond 3.8's record: its workspace (a Git worktree or the
-// folder itself), and the links the orchestration layer, handoffs and (in chats made by
-// earlier versions) worktrees and own agents add. One optional object, Ext, written only
+// folder itself), and the links the orchestration layer, handoffs, worktrees and (in chats
+// made by earlier versions) own agents add. One optional object, Ext, written only
 // when it holds something, so a session that uses none of it is the bytes 3.8 wrote.
 
 import "reflect"
@@ -21,8 +21,8 @@ func (r *reader) nonNeg(k string) int {
 	return int(n)
 }
 
-// WorkspaceBinding is where a task worked, as a chat made by an earlier version kept it.
-// Hover makes no worktrees now; an old chat keeps its own (and a fork of it).
+// WorkspaceBinding is where a task works: the worktree Hover made for its own branch (and
+// a fork of it keeps it), or, in a chat made by an earlier version, the folder it chose.
 type WorkspaceBinding struct {
 	// Kind is worktree (made by Hover for this task), existing (another task's worktree,
 	// by the user's choice) or folder (the chosen folder itself).

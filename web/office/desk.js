@@ -202,7 +202,8 @@ const PR_STATE = { open: ['Open', 'op'], draft: ['Draft', 'dr'], merged: ['Merge
 const prPill = p => { const [t, c] = PR_STATE[p.isDraft && p.state === 'open' ? 'draft' : p.state] || PR_STATE.open; return `<span class="prs ${c}">${ICONS.pr}${t}</span>`; };
 const REVIEW = { APPROVED: 'Approved', CHANGES_REQUESTED: 'Changes requested', REVIEW_REQUIRED: 'Review required' };
 
-export function prHTML(d, md, gh, ui) {
+/// acts: main.js's buttons for the checks (Fix with the agent, Watch), under their tally.
+export function prHTML(d, md, gh, ui, acts = '') {
   if (!d) return loading();
   if (d.setup || gh && (!gh.installed || !gh.signedIn) && gh.checked && d.error && !d.create) return ghSetupHTML(gh, d.setup);
   if (d.create) return prCreateHTML(d.create, ui);
@@ -212,7 +213,7 @@ export function prHTML(d, md, gh, ui) {
     + `<div class="clist">${d.checks.map(c => `<button class="crow ${c.state}"${c.url ? ` data-ext="${esc(c.url)}"` : ' disabled'}><i></i><span>${esc(c.name)}</span></button>`).join('')}</div>` : '';
   return `<div class="prc"><div class="prt">${prPill(d)}<span class="prn">#${d.number}</span></div><h3>${esc(d.title)}</h3>`
     + `<div class="prm"><span class="chip br">${esc(d.head)} → ${esc(d.base)}</span>${d.author ? `<span>by ${esc(d.author)}</span>` : ''}<span>${pm(d.additions, d.deletions)}</span><span>${num(d.changedFiles)} file${d.changedFiles === 1 ? '' : 's'}</span>${d.comments ? `<span>${d.comments} comment${d.comments === 1 ? '' : 's'}</span>` : ''}${REVIEW[d.review] ? `<span class="rv ${d.review}">${REVIEW[d.review]}</span>` : ''}</div>`
-    + `<button class="pbtn" data-ext="${esc(d.url)}">${ICONS.ext}Open on GitHub</button></div>${tally}`
+    + `<button class="pbtn" data-ext="${esc(d.url)}">${ICONS.ext}Open on GitHub</button></div>${tally}${acts}`
     + (d.body?.trim() ? `<h4 class="sh">Description</h4><div class="md prb">${md(d.body)}</div>` : '');
 }
 

@@ -144,8 +144,8 @@ func Remember(folder string) {
 	sandboxSeen.Lock()
 	defer sandboxSeen.Unlock()
 	sandboxSeen.set[SandboxFull(folder)] = true
-	// A chat made in a linked worktree (by an earlier version) commits into the main
-	// checkout's .git: the tool may write there too.
+	// A chat in a linked worktree (a task's own branch) commits into the main checkout's
+	// .git: the tool may write there too.
 	for _, g := range GitDirs(folder) {
 		if UsableFolder(g) {
 			sandboxSeen.set[SandboxFull(g)] = true
@@ -679,8 +679,11 @@ func boxedStart(tool core.AgentTool, exe string, args []string, env [][2]string,
 	if c.MacOS && t.ComputerUse {
 		sockets = append(sockets, CuaSocket(c))
 	}
-	// Hover's browser: the relay the agent's tool starts talks to Hover over this one socket.
-	if BrowserAvailable() && t.AgentBrowser || SpacesWanted() {
+	// Hover's socket: every session's hover server (hover_show, hover_ask, hover_checks), the
+	// helpers' server and the browser reach Hover over it, each with a token of its own. It
+	// was allowed only with the browser or desktops on, so in the sandbox the others never
+	// started.
+	if isFile(perlPath) {
 		sockets = append(sockets, BrowserSocketPath())
 	}
 	file := filepath.Join(dir, tool.ID()+".json")

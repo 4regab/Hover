@@ -51,6 +51,9 @@ jobs:
           [ "$v" = "$d" ] || { echo "::error::VERSION is $v but internal/shell/version.go says $d"; exit 1; }
       - run: test -z "$(gofmt -l cmd internal third_party)" || { gofmt -l cmd internal third_party; exit 1; }
       - run: go vet -tags nowayland,nox11,novulkan ./cmd/... ./internal/...
+      # The tests there are: the office's wall clock against its golden pictures, and the
+      # worktree, helpers and checks code against throwaway Git repositories.
+      - run: go test ./internal/office/ ./internal/agents/
       - run: GOOS=windows go vet ./cmd/... ./internal/...
       - run: GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go vet ./cmd/... ./internal/...
       # The Mac backend compiles for both Macs.
@@ -282,6 +285,16 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      # The office page in WebKit, state by state: layout rules, and the wall canvases (the
+      # clock, the TV, the board) against tests/visual/golden. The screenshots are kept.
+      - name: Office page check
+        run: ./scripts/check-office.sh
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: office-check
+          path: out/office-check/*.png
+          retention-days: 7
       # npm ci and the office page, the Swift app, the Go backend, the guardian,
       # Info.plist (the version from VERSION) and an ad hoc signature.
       - name: Hover.app

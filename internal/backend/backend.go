@@ -99,6 +99,9 @@ type Backend struct {
 	// `deltas: true`, the Mac's); sent is what the last one had.
 	deltas bool
 	sent   sentState
+	// orch is the helpers' orchestrator (helpers.go); checks the CI check watches (checks.go).
+	orch   *agents.Orch
+	checks *agents.CIWatches
 }
 
 // decodeKey is Convert.FromBase64String.
@@ -311,6 +314,9 @@ func newBackend(link *Link, hostDiscord bool) (*Backend, error) {
 		desk: agents.SharedDesk(), gh: gh, credentials: &credentials{}, browser: bh,
 		quotaStop: make(chan struct{}), idleStop: make(chan struct{}), spaceBusy: map[string]time.Time{},
 	}
+	// Helpers (agents asking other agents) and the CI check watches, as the Go app has them.
+	b.orch = newOrch(sessions, settings, crypto)
+	b.checks = newChecks(link, sessions, b.orch, b.desk, crypto)
 	go func() {
 		t := time.NewTicker(5 * time.Minute)
 		defer t.Stop()
@@ -338,6 +344,10 @@ func newBackend(link *Link, hostDiscord bool) (*Backend, error) {
 		}
 	}()
 	link.out.Send(core.JObj(core.P("type", jst("initialized")), core.P("version", jint(1))))
+	// Results of helpers that finished while no lead was there to hear them, and the
+	// watches a restart kept: once the host has heard the backend is up.
+	go b.orch.DeliverPending()
+	b.checks.Start()
 	// Whether this Mac runs Spaces is read once, from sw_vers: here, not on the loop.
 	go agents.SpacesSupported()
 	return b, nil
@@ -403,7 +413,7 @@ func (b *Backend) sendState() {
 func (b *Backend) ctx(sessions []agents.KiroSession, history []core.HistoryEntry) *ctx {
 	return &ctx{
 		settings: b.settings, sessions: sessions, history: history, canStart: b.canStart(), maxRunning: b.maxRunning.Get(),
-		checkpoints: b.sessions.Checkpoints() != nil, known: agents.Known,
+		checkpoints: b.sessions.Checkpoints() != nil, known: agents.Known, checks: b.checksJSON,
 	}
 }
 
@@ -759,11 +769,14 @@ func (b *Backend) handle(m core.JSON) error {
 					}
 				}
 			}
+			tree := b.treeOf(m, s, key)
 			b.sessions.Delete(key)
 			if s != nil {
 				b.closeTerm(s.ID)
 			}
+			b.removeDeleted(tree)
 			agents.ForgetApps(key)
+			b.checks.Forget(key)
 			// A project's desktop goes with its last session, in the office or the history.
 			if found && !b.usesFolder(gone) {
 				folder := gone
@@ -774,6 +787,7 @@ func (b *Backend) handle(m core.JSON) error {
 		if s != nil {
 			b.closeTerm(s.ID)
 			b.sessions.Dismiss(s.ID)
+			b.checks.Forget(s.Key)
 			// Off once no agent of the project is left in the office.
 			left := false
 			for _, x := range b.sessions.All() {
@@ -911,6 +925,9 @@ func (b *Backend) handle(m core.JSON) error {
 		b.credentials.answer(optStrOf(m, "json"))
 	// Restore to just after an answer, and Try again from a message: the chat and its folder
 	// go back to a checkpoint (added for Rust).
+	// A task's own branch: its status, merging it back, removing its folder (worktree.go).
+	case "worktree":
+		b.worktree(m, s)
 	case "restore", "again":
 		if s == nil {
 			return errors.New("That chat isn't here.")
@@ -928,6 +945,11 @@ func (b *Backend) handle(m core.JSON) error {
 		})
 	case "shutdown":
 		b.Shutdown()
+	// A task's helpers switch (helpers.go) and its pull request's CI checks (checks.go).
+	case "delegation":
+		return b.delegation(m, s)
+	case "checks":
+		return b.checksCmd(m, s)
 	default:
 		// What only the Windows host sends (tasks.go, deskmore.go, render.go, cloud.go).
 		return b.more(typ, m, s)
@@ -990,7 +1012,16 @@ func (b *Backend) start(m core.JSON) error {
 	if busy {
 		return errors.New("All available desks are busy, or the prompt is empty.")
 	}
-	if _, started := b.sessions.StartBound(tool, *folder, prompt, saveImages(m), &access, cloud, core.SessionExt{}); !started {
+	ext := core.SessionExt{}
+	// The new-task box's helpers chip: the agent may ask other agents for help.
+	if on, _ := boolOf(m, "helpers"); on && !inCloud && agents.OrchMcpSupported() {
+		ext.Orch = &core.OrchLink{Delegation: true}
+	}
+	// The new-task box's Own branch: the task works in a worktree of its own (worktree.go).
+	if own, _ := boolOf(m, "ownBranch"); own {
+		return b.startOwn(m, tool, *folder, prompt, saveImages(m), &access, cloud, ext, inCloud)
+	}
+	if _, started := b.sessions.StartBound(tool, *folder, prompt, saveImages(m), &access, cloud, ext); !started {
 		return errors.New("All available desks are busy, or the prompt is empty.")
 	}
 	return nil
@@ -1138,6 +1169,8 @@ func (b *Backend) Shutdown() {
 	b.stopOnce.Do(func() {
 		close(b.quotaStop)
 		close(b.idleStop)
+		// No watch looks again; they stay saved for the next start.
+		b.checks.Close()
 	})
 	// The desktops themselves are turned off by the Mac host as Hover quits (a VM takes a
 	// while to stop, and this process is about to end); nothing waits on them here.
@@ -1157,6 +1190,10 @@ func (b *Backend) Shutdown() {
 	until := time.Now().Add(3 * time.Second)
 	for b.sessions.Running() > 0 && time.Now().Before(until) {
 		time.Sleep(25 * time.Millisecond)
+	}
+	// The helpers' record, with the runs the stop just ended.
+	if b.orch != nil {
+		b.orch.Flush()
 	}
 	if b.history != nil {
 		b.history.Flush()

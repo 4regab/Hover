@@ -31,6 +31,8 @@ type ctx struct {
 	// checkpoints: sessions keep checkpoints of their folder (git is there): Restore and Try again.
 	checkpoints bool
 	known       func(core.AgentTool) (agents.AgentReady, bool)
+	// checks is a session's CI checks (backend checks.go), by its key; nil: none.
+	checks func(key string) core.JSON
 }
 
 func jnum(f *float64) core.JSON { return core.JOptDouble(f) }
@@ -55,6 +57,8 @@ func snapshot(c *ctx) core.JSON {
 		core.P("maxRunning", jint(int64(c.maxRunning))),
 		// Agents have desktops of their own (Cua Spaces): the office says so.
 		core.P("spaces", jbool(agents.SpacesWanted())),
+		// Agents can ask other agents for help here (the helpers MCP server needs a Unix socket).
+		core.P("helpers", jbool(agents.OrchMcpSupported())),
 		core.P("folder", jopt(c.settings.KiroFolder())),
 		core.P("tool", jst(c.settings.AgentTool().ID())),
 		core.P("tools", core.JArr(tools...)),
@@ -329,6 +333,8 @@ func session(c *ctx, s *agents.KiroSession) core.JSON {
 		core.P("seat", jint(int64(s.Seat))),
 		core.P("title", jst(s.Title())),
 		core.P("folder", jst(s.Folder)),
+		// The repository a worktree session came from, else its folder: the page groups by it.
+		core.P("project", jst(agents.SessionProject(s))),
 		core.P("ctx", ctxv),
 		// The session's own tool access, or the tool's setting.
 		core.P("access", jst(access)),
@@ -360,6 +366,7 @@ func session(c *ctx, s *agents.KiroSession) core.JSON {
 		core.P("cloud", cloudJSON(s.Cloud)),
 		core.P("ext", s.Ext.ToJSON()),
 		core.P("held", jbool(s.Held)),
+		core.P("checks", c.checksOf(s.Key)),
 		core.P("commands", commandsJSON(s.Commands)),
 	}
 	// A Kiro Web task's id at Kiro, once the first turn has told it: the Windows chat's cloud

@@ -108,6 +108,11 @@ func probe(p agents.DeskProbe) core.JSON {
 	pr := core.JNull
 	if p.Pr != nil {
 		pr = core.JObj(core.P("number", jint(int64(p.Pr.Number))), core.P("title", jst(p.Pr.Title)), core.P("state", jst(p.Pr.State)), core.P("isDraft", jbool(p.Pr.IsDraft)))
+		// The checks' counts, only when the probe's gh call had them (absent, not 0, when unknown).
+		if c := p.Pr.Checks; c != nil {
+			props, _ := pr.Props()
+			pr = core.JObj(append(props, core.P("fail", jcount(c.Fail)), core.P("pending", jcount(c.Pending)), core.P("pass", jcount(c.Pass)))...)
+		}
 	}
 	return core.JObj(
 		core.P("folder", jbool(p.Folder)),

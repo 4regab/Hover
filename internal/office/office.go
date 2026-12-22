@@ -1447,26 +1447,49 @@ func (o *Office) DrawBoard() {
 	o.Dirty[TexBoard] = true
 }
 
+// The clock's digits are seven-segment, not text: Pixelify Sans's bold 2 reads as an 8 at
+// this size, and its digits differ in width, so the unlit 88:88 did not sit under them.
+// Segments a to g: top, upper right, lower right, bottom, lower left, upper left, middle.
+var (
+	clockSeg = [7][4]float64{{1, 0, 13, 3}, {12, 1, 3, 12}, {12, 14, 3, 12}, {1, 24, 13, 3}, {0, 14, 3, 12}, {0, 1, 3, 12}, {1, 12, 13, 3}}
+	clockOn  = [10]string{"abcdef", "bc", "abdeg", "abcdg", "bcfg", "acdfg", "acdefg", "abc", "abcdefg", "abcdfg"}
+	clockX   = [4]float64{10, 29, 52, 71}
+)
+
+const clockY = 9
+
 func (o *Office) DrawClock() {
 	ms, off := o.WallClock()
 	local := int64(math.Floor(ms/1000)) + int64(off)*60
 	mod := func(a, b int64) int64 { return ((a % b) + b) % b }
 	h, m, s := mod(local, 86400)/3600, mod(local, 3600)/60, mod(local, 60)
+	digits := [4]int64{h / 10, h % 10, m / 10, m % 10}
 	x := o.newCanvas(TexClock, 96, 44)
 	x.Style("#0f0d12")
 	x.Rect(0, 0, 96, 44)
-	x.Font = pixel(30, true)
-	x.Baseline = BaseMiddle
-	x.Align = AlignCenter
-	x.Style("#3a1a0c")
-	x.Text("88 88", 48, 23)
-	// The colon blinks with the real seconds.
-	sep := ":"
-	if s%2 != 0 {
-		sep = " "
+	// The unlit segments first: they overlap the lit ones at the corners.
+	for _, on := range []bool{false, true} {
+		if on {
+			x.Style("#ff8a3a")
+		} else {
+			x.Style("#3a1a0c")
+		}
+		for i, dx := range clockX {
+			for k, r := range clockSeg {
+				if strings.IndexByte(clockOn[digits[i]], "abcdefg"[k]) >= 0 == on {
+					x.Rect(dx+r[0], clockY+r[1], r[2], r[3])
+				}
+			}
+		}
 	}
-	x.Style("#ff8a3a")
-	x.Text(fmt.Sprintf("%02d%s%02d", h, sep, m), 48, 23)
+	// The colon blinks with the real seconds.
+	if s%2 != 0 {
+		x.Style("#3a1a0c")
+	} else {
+		x.Style("#ff8a3a")
+	}
+	x.Rect(47, clockY+6, 3, 3)
+	x.Rect(47, clockY+18, 3, 3)
 	o.Dirty[TexClock] = true
 }
 

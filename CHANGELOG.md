@@ -54,6 +54,56 @@ What changed in each Hover release. Versions follow [Semantic Versioning](https:
   picked model also when a name wraps.
 - A live thought showed a half-cut line at the top of its box; it starts at a whole line.
 
+## [5.0.27] - 2026-12-22 (macOS, branch `MacOS(Sci)`)
+
+On the Go backend and Swift app of 5.0.26.
+
+### Added
+
+- macOS: the task board. Click the cork board on the office wall, or press B, and the camera
+  moves in on it: every task as a card, by Waking, Doing and Finished, those waiting on you first,
+  with the bot, its agent, how long it has worked, its folder or branch, its pull request's checks
+  and its helpers under it. Pick a card and its chat docks beside the board; the chat's header has
+  the desk's tabs, which open beside the chat. Esc steps back one at a time (the tab, the chat, the
+  office), and folding the notch leaves the board, so the notch always opens on the room. In
+  Hover's window the board stays until you leave it. The room stops drawing while the board covers
+  it. It replaces the Session board panel, whose cards broke their first line in three.
+- macOS: own branch. A branch button in the new-task box gives a task its own Git branch in a
+  folder of its own (a worktree under the data folder), cut from the branch your checkout is on.
+  It turns on by itself when another agent is busy in the same project, and is hidden for
+  read-only tasks and folders that aren't Git projects with a commit. The note under the box says
+  what it does, and that uncommitted changes stay in your checkout. The Diff tab says how far the
+  branch is ahead and merges it into your checkout after asking (a conflict changes nothing and
+  lists the files). Deleting the task can remove its folder; the branch stays, and a folder with
+  anything uncommitted is kept. This brings back 3.9's task worktrees, opt-in.
+- macOS: agents asking other agents for help, as on Linux. A helpers button in the new-task box,
+  and a switch in the Agents tab. A helper works at a desk of its own and shows under its lead on
+  the board.
+- macOS: CI checks. When a pull request's checks fail, Fix (on the board's card and in the Pull
+  request tab) sends the agent the failing jobs and the end of their logs, as data. Watch checks
+  does it each time they finish failing, three rounds at most, and says when they pass. Agents
+  also get `hover_checks`. Hover never merges.
+- CI checks the office page in WebKit (`scripts/check-office.sh`): layout rules in 15 states (the notch, a browser and Hover's window), and
+  the wall clock, TV and board against pictures in `tests/visual/golden`. A Go test does the same
+  for the Go office's clock.
+
+### Fixed
+
+- The office's wall clock showed 21:14 as "81 14": Pixelify Sans's bold 2 looks like an 8 at that
+  size, and its digits differ in width, so the dim 88:88 behind them didn't line up and the time
+  moved when the colon blinked. The clock has seven-segment digits now, in the web office, the Go
+  office and the Windows office (that one not compiled here).
+- macOS: an agent's question card over its bot showed through the open chat and the desk panel.
+- macOS: in Hover's window, the window's close, minimise and zoom buttons sat on the task board's
+  Office button. They now sit in the middle of the page's top row, and the board's header
+  starts after them. The header's buttons are as tall as the menu buttons beside them and on
+  the same line, and the board's edges and gaps are even. Over the board, the new-task box is
+  solid (the columns showed through it), and the round new-task button is hidden while the
+  header's New task is there.
+- macOS: with the sandbox on, Hover's own MCP tools (`hover`, and `hover-helpers` for helpers)
+  never started unless the browser or desktops were on, because the sandbox only let agents
+  reach Hover's socket then. The socket is now always allowed.
+
 ## [5.0.26] - 2026-12-21 (macOS, branch `MacOS(Sci)`)
 
 On the Go backend and Swift app of 5.0.25.

@@ -322,8 +322,10 @@ func (b *Backend) openIn(m core.JSON, s *agents.KiroSession) {
 
 // inspectFolder is `inspectFolder` {folder}: whether the folder is in a git work tree, its
 // branch, whether it is a linked worktree, and the GitHub repository its remote names (the
-// one a Kiro Web task would clone). Answered as `inspectFolder` {folder, ok, git, branch,
-// worktree, repo, reason}.
+// one a Kiro Web task would clone), and for Own branch: whether it has a commit, its changes,
+// the other busy sessions in its project and whether a worktree can be made of it.
+// Answered as `inspectFolder` {folder, ok, git, branch, worktree, repo, reason, commit,
+// changes, others, ownBranch}.
 func (b *Backend) inspectFolder(m core.JSON) {
 	folder, ok := strOf(m, "folder")
 	fp := core.P("folder", core.JNull)
@@ -334,19 +336,22 @@ func (b *Backend) inspectFolder(m core.JSON) {
 		b.failed("inspectFolder", errors.New("Choose an existing folder."), fp)
 		return
 	}
-	out := b.link.out
+	out, projects := b.link.out, b.busyProjects()
 	go func() {
-		info, err := agents.Inspect(folder)
+		info, err := agents.InspectRepo(folder)
 		switch {
 		case errors.Is(err, agents.ErrGitMissing), errors.Is(err, agents.ErrNotRepo):
 			out.Send(core.JObj(core.P("type", jst("inspectFolder")), fp, core.P("ok", jbool(true)), core.P("git", jbool(false)),
-				core.P("branch", core.JNull), core.P("worktree", jbool(false)), core.P("repo", core.JNull), core.P("reason", jst(err.Error()))))
+				core.P("branch", core.JNull), core.P("worktree", jbool(false)), core.P("repo", core.JNull), core.P("reason", jst(err.Error())),
+				core.P("commit", jbool(false)), core.P("changes", jint(0)), core.P("others", jint(int64(othersIn(projects, folder)))), core.P("ownBranch", jbool(false))))
 		case err != nil:
 			out.Send(core.JObj(core.P("type", jst("inspectFolder")), fp, core.P("ok", jbool(false)), core.P("error", jst(err.Error()))))
 		default:
 			out.Send(core.JObj(core.P("type", jst("inspectFolder")), fp, core.P("ok", jbool(true)), core.P("git", jbool(true)),
 				core.P("branch", jopt(info.Branch)), core.P("worktree", jbool(info.Linked)),
-				core.P("repo", jopt(agents.SharedDesk().GithubRepo(folder))), core.P("reason", core.JNull)))
+				core.P("repo", jopt(agents.SharedDesk().GithubRepo(folder))), core.P("reason", core.JNull),
+				core.P("commit", jbool(info.Head != nil)), core.P("changes", jint(int64(info.Changes))),
+				core.P("others", jint(int64(othersIn(projects, agents.ProjectFolder(info.Root))))), core.P("ownBranch", jbool(info.Head != nil))))
 		}
 	}()
 }

@@ -193,9 +193,10 @@ func spacesFileName(p string) string {
 // SpaceName is the Space a project's agents share: "hover-", the folder's name and a short
 // hash of its full path, so two folders called "app" get two desktops. The same folder,
 // however it is written, gets the same one; paths compare without case except on Linux.
-// The hash is SHA-256's, as the C# and Rust builds made it.
+// The hash is SHA-256's, as the C# and Rust builds made it. A task's own worktree is its
+// project's (ProjectFolder).
 func SpaceName(folder string) string {
-	full := spacesFullPath(folder)
+	full := spacesFullPath(ProjectFolder(folder))
 	if runtime.GOOS != "linux" {
 		full = strings.ToLower(full)
 	}
@@ -223,6 +224,7 @@ func SpaceID(folder string) string { return "local:" + SpaceName(folder) }
 
 // SpaceTitle is the project's name as the desktop shows it.
 func SpaceTitle(folder string) string {
+	folder = ProjectFolder(folder)
 	seps := "/"
 	if runtime.GOOS == "windows" {
 		seps = `\/`

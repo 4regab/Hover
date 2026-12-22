@@ -57,7 +57,7 @@ authoritative implementation.
   Windows has a C# UI and macOS a Swift UI, both on the Go backend.
 - The backend speaks JSON lines to its host: Swift on macOS, C# on Windows. Linux uses the Go
   app directly. Keep changes to that bridge compatible with both hosts' message handling
-  (`macos/Sources`, `windows/Hover.Host/Protocol`). The repository has no automated tests, so check a
+  (`macos/Sources`, `windows/Hover.Host/Protocol`). No test covers the bridge, so check a
   bridge change by running both hosts against the real backend.
 - Only one normal Hover instance runs per user. For local development, use a separate empty
   `HOVER_DATA_DIR` so a build cannot alter personal settings or history.
@@ -72,8 +72,9 @@ authoritative implementation.
 
 ## Build and check
 
-Run commands from the repository root. The repository has no automated tests. CI formats and vets
-the Go code and builds the apps.
+Run commands from the repository root. CI formats and vets the Go code, runs the few Go tests
+(`go test ./internal/office/ ./internal/agents/`), checks the office page in WebKit
+(`scripts/check-office.sh`, macOS only) and builds the apps.
 
 ```powershell
 .\build.ps1 run             # the C# app and hover-backend (needs the .NET 10 SDK and Go)
@@ -96,7 +97,10 @@ Before handing off a change:
 
 - Format touched Go files with `gofmt` and run `go vet` for each system you touched (the commands
   are in [CONTRIBUTING.md](CONTRIBUTING.md)).
-- For UI changes, render and inspect screenshots; a successful compile does not verify layout.
+- For UI changes, render and inspect screenshots; a successful compile does not verify layout. For
+  the office page, `scripts/check-office.sh` takes them (in `out/office-check`) and checks its layout
+  rules and wall canvases; add a state to `tests/visual/states.json` for a new view, and run it with
+  `--update` only when a canvas is meant to change.
 - For agent or protocol changes, run the agent; report any real-agent or platform check you could
   not run.
 - Keep generated binaries and package output (`publish/`, `publish-legacy/`, `dist/`, `out/`, `lib/`,

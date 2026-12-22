@@ -286,24 +286,41 @@ public sealed partial class OfficeModel
         Dirty[Layout.TexBoard] = true;
     }
 
+    // The clock's digits are seven-segment, not text: Pixelify Sans's bold 2 reads as an 8 at
+    // this size, and its digits differ in width, so the unlit 88:88 did not sit under them.
+    // Segments a to g: top, upper right, lower right, bottom, lower left, upper left, middle.
+    static readonly (double X, double Y, double W, double H)[] ClockSeg =
+        [(1, 0, 13, 3), (12, 1, 3, 12), (12, 14, 3, 12), (1, 24, 13, 3), (0, 14, 3, 12), (0, 1, 3, 12), (1, 12, 13, 3)];
+    static readonly string[] ClockOn = ["abcdef", "bc", "abdeg", "abcdg", "bcfg", "acdfg", "acdefg", "abc", "abcdefg", "abcdfg"];
+    static readonly double[] ClockX = [10, 29, 52, 71];
+    const double ClockY = 9;
+
     public void DrawClock()
     {
         var (ms, off) = WallClock();
         var local = (long)Math.Floor(ms / 1000) + off * 60L;
         static long Mod(long a, long b) => (a % b + b) % b;
         long h = Mod(local, 86400) / 3600, m = Mod(local, 3600) / 60, s = Mod(local, 60);
+        long[] digits = [h / 10, h % 10, m / 10, m % 10];
         var x = NewCanvas(Layout.TexClock, 96, 44);
         x.Style("#0f0d12");
         x.Rect(0, 0, 96, 44);
-        x.Font = CanvasFont.Pixel(30, true);
-        x.Baseline = Baseline.Middle;
-        x.Align = Align.Center;
-        x.Style("#3a1a0c");
-        x.Text("88 88", 48, 23);
+        // The unlit segments first: they overlap the lit ones at the corners.
+        foreach (var on in new[] { false, true })
+        {
+            x.Style(on ? "#ff8a3a" : "#3a1a0c");
+            for (var i = 0; i < ClockX.Length; i++)
+                for (var k = 0; k < ClockSeg.Length; k++)
+                    if (ClockOn[digits[i]].Contains("abcdefg"[k]) == on)
+                    {
+                        var r = ClockSeg[k];
+                        x.Rect(ClockX[i] + r.X, ClockY + r.Y, r.W, r.H);
+                    }
+        }
         // The colon blinks with the real seconds.
-        var sep = s % 2 != 0 ? " " : ":";
-        x.Style("#ff8a3a");
-        x.Text($"{h:00}{sep}{m:00}", 48, 23);
+        x.Style(s % 2 != 0 ? "#3a1a0c" : "#ff8a3a");
+        x.Rect(47, ClockY + 6, 3, 3);
+        x.Rect(47, ClockY + 18, 3, 3);
         Dirty[Layout.TexClock] = true;
     }
 
